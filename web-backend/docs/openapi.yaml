@@ -1,0 +1,3906 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "KUN GLOBAL ERP CRM API",
+    "version": "1.0.0",
+    "description": "Server-side session, RBAC and CSRF. See docs/api.md for complete business payload constraints."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "kun_session"
+      }
+    }
+  },
+  "paths": {
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/auth/login",
+        "operationId": "post_api_auth_login",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "description": "Địa chỉ email hoặc NHANVIEN khi bật chế độ demo.",
+                    "anyOf": [
+                      {
+                        "format": "email"
+                      },
+                      {
+                        "pattern": "^[Nn][Hh][Aa][Nn][Vv][Ii][Ee][Nn]$"
+                      }
+                    ]
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "GET /api/auth/me",
+        "operationId": "get_api_auth_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/auth/logout",
+        "operationId": "post_api_auth_logout",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/auth/password",
+        "operationId": "post_api_auth_password",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/forgot-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/auth/forgot-password",
+        "operationId": "post_api_auth_forgot_password",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/auth/reset-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/auth/reset-password",
+        "operationId": "post_api_auth_reset_password",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/cases/{caseId}/services/{id}/status": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "POST /api/cases/{caseId}/services/{id}/status",
+        "operationId": "post_api_cases__caseId__services__id__status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customers": {
+      "get": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "GET /api/customers",
+        "operationId": "get_api_customers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "POST /api/customers",
+        "operationId": "post_api_customers",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "PERSONAL",
+                      "BUSINESS"
+                    ]
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "contact_name": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "tax_code": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customers/{id}": {
+      "get": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "GET /api/customers/{id}",
+        "operationId": "get_api_customers__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "PATCH /api/customers/{id}",
+        "operationId": "patch_api_customers__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customers/{id}/archive": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "POST /api/customers/{id}/archive",
+        "operationId": "post_api_customers__id__archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customers/{id}/contacts": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "POST /api/customers/{id}/contacts",
+        "operationId": "post_api_customers__id__contacts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog": {
+      "get": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "GET /api/catalog",
+        "operationId": "get_api_catalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/cases": {
+      "get": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "GET /api/cases",
+        "operationId": "get_api_cases",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "POST /api/cases",
+        "operationId": "post_api_cases",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "customer_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "type_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "type_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "company_name": {
+                    "type": "string",
+                    "maxLength": 250
+                  },
+                  "owner_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "received_at": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "due_at": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "priority": {
+                    "type": "string"
+                  },
+                  "stage": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "assignments": {
+                    "type": "array",
+                    "description": "Bắt buộc chọn ít nhất một dòng với Admin cấp 2. Mỗi công việc chỉ xuất hiện một lần.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "catalog_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "assignee_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "catalog_id",
+                        "assignee_id"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "owner_id",
+                  "received_at",
+                  "due_at"
+                ],
+                "oneOf": [
+                  {
+                    "required": [
+                      "type_name"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "type_id"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{id}/work": {
+      "get": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "GET /api/cases/{id}/work",
+        "operationId": "get_api_cases__id__work",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/cases/{id}/work/claim": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "POST /api/cases/{id}/work/claim",
+        "operationId": "post_api_cases__id__work_claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "service_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "task_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{id}": {
+      "get": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "GET /api/cases/{id}",
+        "operationId": "get_api_cases__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "PATCH /api/cases/{id}",
+        "operationId": "patch_api_cases__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "owner_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "due_at": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "stage": {
+                    "type": "string"
+                  },
+                  "priority": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "company_name": {
+                    "type": "string",
+                    "maxLength": 250
+                  }
+                },
+                "required": [
+                  "owner_id",
+                  "due_at",
+                  "stage",
+                  "priority"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{id}/status": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "POST /api/cases/{id}/status",
+        "operationId": "post_api_cases__id__status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{id}/services": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "POST /api/cases/{id}/services",
+        "operationId": "post_api_cases__id__services",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "GET /api/tasks",
+        "operationId": "get_api_tasks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "POST /api/tasks",
+        "operationId": "post_api_tasks",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "case_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "service_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "assignee_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "start_at": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "due_at": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "priority": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "case_id",
+                  "service_id",
+                  "title",
+                  "assignee_id",
+                  "start_at",
+                  "due_at"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}": {
+      "patch": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "PATCH /api/tasks/{id}",
+        "operationId": "patch_api_tasks__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/history": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "GET /api/tasks/{id}/history",
+        "operationId": "get_api_tasks__id__history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/files": {
+      "post": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "POST /api/files",
+        "operationId": "post_api_files",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "case_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "service_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "task_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "document_key": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "case_id",
+                  "file"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/{id}/download": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "GET /api/files/{id}/download",
+        "operationId": "get_api_files__id__download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/files/{id}": {
+      "patch": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "PATCH /api/files/{id}",
+        "operationId": "patch_api_files__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "GET /api/notifications",
+        "operationId": "get_api_notifications",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "post": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "POST /api/notifications/{id}/read",
+        "operationId": "post_api_notifications__id__read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "GET /api/employees",
+        "operationId": "get_api_employees",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/task-reports": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "GET /api/task-reports",
+        "operationId": "get_api_task_reports",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/reports": {
+      "post": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "POST /api/tasks/{id}/reports",
+        "operationId": "post_api_tasks__id__reports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/task-issues": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "GET /api/task-issues",
+        "operationId": "get_api_task_issues",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/task-issues/{id}": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "GET /api/task-issues/{id}",
+        "operationId": "get_api_task_issues__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/issues": {
+      "post": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "POST /api/tasks/{id}/issues",
+        "operationId": "post_api_tasks__id__issues",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/task-issues/{id}/responses": {
+      "post": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "POST /api/task-issues/{id}/responses",
+        "operationId": "post_api_task_issues__id__responses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/{caseId}": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "GET /api/finance/{caseId}",
+        "operationId": "get_api_finance__caseId_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/finance/services/{id}": {
+      "patch": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "PATCH /api/finance/services/{id}",
+        "operationId": "patch_api_finance_services__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/{caseId}/payments": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "POST /api/finance/{caseId}/payments",
+        "operationId": "post_api_finance__caseId__payments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^[0-9]+$"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "BANK",
+                      "CASH",
+                      "OTHER"
+                    ]
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "paid_at": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "allocations": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "amount": {
+                          "type": "string",
+                          "pattern": "^[0-9]+$"
+                        }
+                      },
+                      "required": [
+                        "service_id",
+                        "amount"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "amount",
+                  "method",
+                  "reference",
+                  "paid_at",
+                  "allocations"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/{caseId}/refunds": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "POST /api/finance/{caseId}/refunds",
+        "operationId": "post_api_finance__caseId__refunds",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "payment_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^[0-9]+$"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "refunded_at": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "allocations": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "service_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "amount": {
+                          "type": "string",
+                          "pattern": "^[0-9]+$"
+                        }
+                      },
+                      "required": [
+                        "service_id",
+                        "amount"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "payment_id",
+                  "amount",
+                  "reference",
+                  "reason",
+                  "refunded_at",
+                  "allocations"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/{caseId}/revenue": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "POST /api/finance/{caseId}/revenue",
+        "operationId": "post_api_finance__caseId__revenue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "service_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "recognized_at": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "service_id",
+                  "amount",
+                  "reference",
+                  "recognized_at",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/{caseId}/expenses": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "POST /api/finance/{caseId}/expenses",
+        "operationId": "post_api_finance__caseId__expenses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/expenses/{id}/status": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "POST /api/expenses/{id}/status",
+        "operationId": "post_api_expenses__id__status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/commissions": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "GET /api/commissions",
+        "operationId": "get_api_commissions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/commissions/calculate": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "POST /api/commissions/calculate",
+        "operationId": "post_api_commissions_calculate",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "task_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "rule_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "calculated_at": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "task_id",
+                  "rule_id",
+                  "calculated_at"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/commissions/{id}/status": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "POST /api/commissions/{id}/status",
+        "operationId": "post_api_commissions__id__status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "GET /api/dashboard",
+        "operationId": "get_api_dashboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/reports": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "GET /api/reports",
+        "operationId": "get_api_reports",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/reports/export": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "GET /api/reports/export",
+        "operationId": "get_api_reports_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/audit": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "GET /api/audit",
+        "operationId": "get_api_audit",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "GET /api/admin/users",
+        "operationId": "get_api_admin_users",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "POST /api/admin/users",
+        "operationId": "post_api_admin_users",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/users/{id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "PATCH /api/admin/users/{id}",
+        "operationId": "patch_api_admin_users__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/roles": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "GET /api/admin/roles",
+        "operationId": "get_api_admin_roles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "POST /api/admin/roles",
+        "operationId": "post_api_admin_roles",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/roles/{id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "PATCH /api/admin/roles/{id}",
+        "operationId": "patch_api_admin_roles__id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/settings": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "GET /api/admin/settings",
+        "operationId": "get_api_admin_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      }
+    },
+    "/api/admin/settings/{key}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "PUT /api/admin/settings/{key}",
+        "operationId": "put_api_admin_settings__key_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/{type}": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "POST /api/admin/catalog/{type}",
+        "operationId": "post_api_admin_catalog__type_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/catalog/{type}/{id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "PATCH /api/admin/catalog/{type}/{id}",
+        "operationId": "patch_api_admin_catalog__type___id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/commission-rules": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "GET /api/commission-rules",
+        "operationId": "get_api_commission_rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "POST /api/commission-rules",
+        "operationId": "post_api_commission_rules",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công"
+          },
+          "201": {
+            "description": "Đã tạo"
+          },
+          "400": {
+            "description": "Validation"
+          },
+          "401": {
+            "description": "Session"
+          },
+          "403": {
+            "description": "Quyền hoặc CSRF"
+          },
+          "404": {
+            "description": "Không tồn tại hoặc ngoài phạm vi"
+          },
+          "409": {
+            "description": "Trùng hoặc không thỏa nghiệp vụ"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Database reachable"
+          }
+        }
+      }
+    }
+  }
+}

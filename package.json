@@ -1,0 +1,28 @@
+{
+  "name": "kun-global-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "web-frontend",
+    "web-backend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm run dev -w web-backend\" \"npm run dev -w web-frontend\"",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "eslint web-backend/src web-backend/scripts web-backend/tests web-frontend/src",
+    "test": "npm run test -w web-backend",
+    "test:e2e": "playwright test",
+    "db:migrate": "npm run db:migrate -w web-backend",
+    "db:seed": "npm run db:seed -w web-backend",
+    "bootstrap": "npm run bootstrap -w web-backend"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.56.1",
+    "concurrently": "^9.2.1",
+    "eslint": "^9.39.0",
+    "prettier": "^3.7.4",
+    "typescript-eslint": "^8.46.0"
+  }
+}

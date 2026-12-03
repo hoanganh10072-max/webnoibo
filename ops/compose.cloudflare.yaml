@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kun_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set the production database owner password}
+      POSTGRES_DB: kun_global
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U kun_owner -d kun_global]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    image: kun-global-api:cloudflare
+    build:
+      context: ..
+      dockerfile: web-backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${APP_DATABASE_URL:?set the production database runtime URL}
+      APP_ORIGIN: https://trungtamgiasuskv.cloud
+      STORAGE_PATH: /app/storage
+      DEMO_MODE: "false"
+      EMAIL_PASSWORD_RESET_DISABLED: ${EMAIL_PASSWORD_RESET_DISABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      - documents:/app/storage
+    networks: [database, app]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt: [no-new-privileges:true]
+  web:
+    image: kun-global-web:cloudflare
+    build:
+      context: ..
+      dockerfile: web-frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_PREFIX: /noi-bo-api
+    restart: unless-stopped
+    networks: [app]
+    security_opt: [no-new-privileges:true]
+  gateway:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:3180:80"]
+    volumes:
+      - ./nginx/cloudflare.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [app, tunnel]
+    depends_on: [api, web]
+    security_opt: [no-new-privileges:true]
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: [tunnel]
+    command:
+      [tunnel, --no-autoupdate, --config, /etc/cloudflared/config.yml, run]
+    volumes:
+      - ${KUN_TUNNEL_DIR:?set the directory for the tunnel runtime}:/etc/cloudflared:ro
+    networks: [tunnel]
+    depends_on: [gateway]
+    security_opt: [no-new-privileges:true]
+networks:
+  database:
+    internal: true
+  app:
+  tunnel:
+volumes:
+  postgres:
+  documents:

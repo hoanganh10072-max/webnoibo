@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: kun
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set local env}
+      POSTGRES_DB: kun_global
+      TZ: Asia/Ho_Chi_Minh
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["kun_pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kun -d kun_global"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  kun_pg:

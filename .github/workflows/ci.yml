@@ -1,0 +1,32 @@
+name: Verify ERP CRM
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: kun, POSTGRES_PASSWORD: ci_only_password, POSTGRES_DB: kun_global }
+        ports: ["5432:5432"]
+        options: --health-cmd="pg_isready -U kun" --health-interval=5s --health-timeout=5s --health-retries=10
+    env:
+      DATABASE_URL: postgresql://kun:ci_only_password@127.0.0.1:5432/kun_global
+      DEMO_MODE: "true"
+      APP_ORIGIN: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run db:seed
+      - run: npm run build
+      - run: npx playwright install --with-deps chrome
+      - run: npm run dev > /tmp/kun-dev.log 2>&1 &
+      - run: node -e "const wait=async()=>{for(let i=0;i<60;i++){try{if((await fetch('http://localhost:3000/login')).ok)return;}catch{}await new Promise(r=>setTimeout(r,1000));}process.exit(1)};wait();"
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: browser-failure-report, path: playwright-report, retention-days: 3 }
