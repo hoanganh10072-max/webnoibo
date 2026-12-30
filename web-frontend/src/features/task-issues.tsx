@@ -164,7 +164,7 @@ export function TaskIssueActions({
 }
 
 export function TaskIssuesPage({ taskId }: { taskId?: string }) {
-  const { user, can, branch } = useAuth();
+  const { user, can } = useAuth();
   const coordinator = user.adminLevel === 2;
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -173,7 +173,7 @@ export function TaskIssuesPage({ taskId }: { taskId?: string }) {
   const list = useData<{ items: Issue[]; total: number }>(
     can("task_reports.read")
       ? "/task-issues?" +
-          params({ task_id: taskId, q: keyword, status, page, branch })
+          params({ task_id: taskId, q: keyword, status, page })
       : null,
   );
   if (!can("task_reports.read"))

@@ -511,9 +511,9 @@ test("employee creates a dossier with notes and uploads a document", async ({
   expect(submissionBox).not.toBeNull();
   if ((page.viewportSize()?.width ?? 0) > 760) {
     expect(submissionBox!.y).toBeCloseTo(returnBox!.y, 0);
-    expect(submissionBox!.x).toBeGreaterThan(returnBox!.x);
+    expect(submissionBox!.x).toBeLessThan(returnBox!.x);
   } else {
-    expect(submissionBox!.y).toBeGreaterThan(returnBox!.y);
+    expect(submissionBox!.y).toBeLessThan(returnBox!.y);
   }
   const serviceGroup = dialog.getByRole("group", { name: "Dịch vụ cần làm" });
   await expect(serviceGroup.getByRole("checkbox")).toHaveCount(4);
@@ -523,36 +523,24 @@ test("employee creates a dossier with notes and uploads a document", async ({
       exact: true,
     }),
   ).toBeVisible();
-  await expect(
-    serviceGroup.getByRole("combobox", { includeHidden: true }),
-  ).toHaveCount(4);
   const catalog = await (await page.request.get("/api/catalog")).json();
   const translation = catalog.services.find(
     (item: { name: string; active: boolean }) =>
       item.name === "Dịch thuật" && item.active,
   );
-  const coworker = catalog.assignees.find(
-    (person: { id: string }) => person.id !== user.id,
+  const notarization = catalog.services.find(
+    (item: { name: string; active: boolean }) =>
+      item.name === "Công chứng" && item.active,
   );
-  expect(coworker).toBeDefined();
-  const translationAssignee = serviceGroup.getByRole("combobox", {
-    name: "Nhân viên phụ trách Dịch thuật",
-    exact: true,
-    includeHidden: true,
-  });
-  const translationCheckbox = serviceGroup.getByRole("checkbox", {
-    name: "Dịch thuật",
-    exact: true,
-  });
-  await expect(translationAssignee).toBeDisabled();
-  await expect(translationAssignee.locator("option:checked")).toHaveText(
-    "Chọn nhân viên phụ trách",
-  );
-  await translationCheckbox.check();
-  await expect(translationAssignee).toBeVisible();
-  await expect(translationAssignee).toBeEnabled();
-  await translationAssignee.selectOption(coworker.id);
-  await expect(translationAssignee).toHaveValue(coworker.id);
+  await serviceGroup
+    .getByRole("checkbox", { name: "Dịch thuật", exact: true })
+    .check();
+  await serviceGroup
+    .getByRole("checkbox", { name: "Công chứng", exact: true })
+    .check();
+  await expect(
+    serviceGroup.getByRole("combobox", { includeHidden: true }),
+  ).toHaveCount(0);
   const priority = dialog.getByLabel("Mức ưu tiên");
   await expect(priority).toHaveValue("NORMAL");
   await expect(priority.getByRole("option")).toHaveText([
@@ -565,8 +553,8 @@ test("employee creates a dossier with notes and uploads a document", async ({
   const stamp = dialog.getByLabel("Loại tem", { exact: true });
   await expect(stamp.getByRole("option")).toHaveText([
     "Chọn loại tem",
-    "Thường",
-    "APOSTILLE",
+    "VÀNG",
+    "APOSTILL",
   ]);
   await stamp.selectOption(dossier.stamp_type);
   const notes = dialog.getByRole("textbox", { name: "Ghi chú", exact: true });
@@ -580,7 +568,10 @@ test("employee creates a dossier with notes and uploads a document", async ({
     branch: "HN",
     company_id: company.id,
     owner_id: user.id,
-    assignments: [{ catalog_id: translation.id, assignee_id: coworker.id }],
+    assignments: [
+      { catalog_id: translation.id, assignee_id: user.id },
+      { catalog_id: notarization.id, assignee_id: user.id },
+    ],
     received_at: dossier.received_at,
     due_at: dossier.due_at,
     quantity: dossier.quantity,
@@ -594,7 +585,7 @@ test("employee creates a dossier with notes and uploads a document", async ({
   await expect(page).toHaveURL(`/cases/${id}?tab=documents`);
   await expect(page.getByText(dossier.quantity, { exact: true })).toBeVisible();
   await expect(page.getByText(/2\.450\.000\s*₫/)).toBeVisible();
-  await expect(page.getByText("APOSTILLE", { exact: true })).toBeVisible();
+  await expect(page.getByText("APOSTILL", { exact: true })).toBeVisible();
   await expect(page.locator(".case-notes p")).toHaveText(dossier.notes);
   await expect(page.getByText("29/11/2026", { exact: true })).toBeVisible();
   await page
@@ -646,7 +637,7 @@ test("employee records service results directly in the dossier table", async ({
   const dossier = {
     id: caseId,
     code: "HS-KIEMTRA",
-    payment_code: null as string | null,
+    time_slot: null as "AM" | "PM" | null,
     fee: "1350000",
     own_intake: true,
     can_archive: false,
@@ -717,6 +708,7 @@ test("employee records service results directly in the dossier table", async ({
     ...dossier,
     code: "HS-TOI-TAI",
     id: "5e2d64b2-4c83-47f0-9caa-f67b37b950a9",
+    branch: "HCM",
     own_intake: true,
     can_archive: true,
     notes: null,
@@ -835,19 +827,18 @@ test("employee records service results directly in the dossier table", async ({
     }
     return route.fulfill({ json: { ok: true } });
   });
-  await page.route(`**/api/cases/${caseId}/payment-code`, (route) => {
+  await page.route(`**/api/cases/${caseId}/time-slot`, (route) => {
     expect(route.request().method()).toBe("PATCH");
-    const { payment_code, previous_payment_code } = route
-      .request()
-      .postDataJSON();
-    expect(previous_payment_code).toBe(dossier.payment_code ?? dossier.code);
-    dossier.payment_code = payment_code;
-    return route.fulfill({ json: { payment_code } });
+    const { time_slot, previous_time_slot } = route.request().postDataJSON();
+    expect(previous_time_slot).toBe(dossier.time_slot);
+    dossier.time_slot = time_slot;
+    return route.fulfill({ json: { time_slot } });
   });
   await page.goto("/cases");
   await expect(page.getByRole("columnheader")).toHaveText([
     "Tên công ty",
     "Khách hàng",
+    "Chi nhánh",
     "Loại hồ sơ",
     "Dịch vụ cần làm",
     "Loại tem",
@@ -857,7 +848,7 @@ test("employee records service results directly in the dossier table", async ({
     "Ngày trả dự kiến",
     "Mức độ ưu tiên",
     "Ghi chú",
-    "Mã thanh toán",
+    "Buổi",
     "Tổng tiền",
     "Thao tác",
   ]);
@@ -870,13 +861,14 @@ test("employee records service results directly in the dossier table", async ({
     "Nộp hồ sơ",
   ];
   await expect(
-    row.locator("td:not(.case-table-notes, .case-payment-code)"),
+    row.locator("td:not(.case-table-notes, .case-time-slot)"),
   ).toHaveText([
     dossier.company_name,
     dossier.customer_name + dossier.code,
+    "Hà Nội",
     dossier.type_name,
     serviceLabels.join(""),
-    "APOSTILLE",
+    "APOSTILL",
     dossier.quantity,
     "25/11/2026",
     "30/11/2026",
@@ -885,15 +877,23 @@ test("employee records service results directly in the dossier table", async ({
     /1\.350\.000\s*₫/,
     "Chỉnh sửaXóa hồ sơ",
   ]);
-  const paymentInput = row.getByRole("textbox", {
-    name: `Mã thanh toán hồ sơ ${dossier.code}`,
+  const slot = row.getByRole("combobox", {
+    name: `Buổi hồ sơ ${dossier.code}`,
   });
-  await expect(paymentInput).toHaveValue(dossier.code);
-  await paymentInput.fill("CK-843");
-  await row.getByRole("button", { name: "Lưu mã thanh toán" }).click();
+  await expect(slot).toHaveValue("");
+  await expect(slot.getByRole("option")).toHaveText([
+    "Chọn buổi",
+    "Sáng",
+    "Chiều",
+  ]);
+  await slot.selectOption({ label: "Sáng" });
   await expect(row.getByRole("status")).toHaveText("Đã lưu");
   await page.reload();
-  await expect(paymentInput).toHaveValue("CK-843");
+  await expect(slot).toHaveValue("AM");
+  await slot.selectOption({ label: "Chiều" });
+  await expect(row.getByRole("status")).toHaveText("Đã lưu");
+  await page.reload();
+  await expect(slot).toHaveValue("PM");
   const serviceLines = row.locator(".case-service-item");
   await expect(serviceLines).toHaveText(serviceLabels);
   const pendingCircle = serviceLines.nth(0).locator(".case-service-status");
@@ -947,6 +947,9 @@ test("employee records service results directly in the dossier table", async ({
   const secondRow = page
     .getByRole("row")
     .filter({ hasText: secondDossier.code });
+  await expect(
+    secondRow.getByRole("cell", { name: "TP.HCM", exact: true }),
+  ).toBeVisible();
   const employeeNote = "Đã kiểm tra giấy tờ.\nKhách sẽ mang bản gốc.";
   const editedInline = secondRow.getByRole("textbox", {
     name: `Ghi chú hồ sơ ${secondDossier.code}`,
@@ -1184,19 +1187,18 @@ test("employee records service results directly in the dossier table", async ({
           },
         }),
   );
-  await page.goto("/dashboard");
+  await page.goto("/work-reports");
   const assignedClaim = page.waitForRequest(
     `**/api/cases/${caseId}/work/claim`,
   );
   await page
+    .locator("#designated-work")
     .getByRole("row")
     .filter({ hasText: "Việc đã giao" })
     .getByRole("button", { name: "Tiếp nhận", exact: true })
     .click();
   expect((await assignedClaim).postDataJSON()).toEqual({ task_ids: [taskId] });
-  await expect(page).toHaveURL(
-    new RegExp(`/work-reports\\?case_id=${caseId}$`),
-  );
+  await expect(page).toHaveURL(/\/work-reports$/);
 });
 test("employee accepts or declines designated work on the work reports page", async ({
   page,

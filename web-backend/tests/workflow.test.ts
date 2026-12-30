@@ -95,6 +95,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
           email,
           password,
           role_ids: [role.id],
+          branch: role.admin_level === 0 ? "HCM" : undefined,
         });
         ok(r, 201);
         if (label === "Worker") employeeId = r.body.id;
@@ -1127,6 +1128,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
         email,
         password,
         role_ids: [workerRole.id],
+        branch: "HCM",
       });
       ok(created, 201);
       const workerId = created.body.id;
@@ -1179,11 +1181,16 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       const path = "/cases/" + dossier.body.id;
       const detail = (await coordinator.agent.get("/api" + path)).body;
       const assignedId = detail.tasks[0].id;
+      await query("UPDATE tasks SET created_at=now()-interval '1 day' WHERE id=$1", [
+        assignedId,
+      ]);
       const unassignedId = detail.services.find(
         (item: any) => item.catalog_id === secondService.id,
       ).id;
-      const snapshot = async () => {
-        const response = await coordinator.agent.get(summaryPath);
+      const snapshot = async (branch?: "HCM" | "HN") => {
+        const response = await coordinator.agent
+          .get(summaryPath)
+          .query(branch ? { branch } : {});
         ok(response);
         assert(
           !response.body.employees.some((item: any) => item.id === ownerId),
@@ -1193,6 +1200,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
         );
       };
       assert.equal((await snapshot()).accepted_cases, 0);
+      assert.equal((await snapshot()).unfinished_tasks, 1);
       const accepted = await write(worker, "post", path + "/work/claim", {
         service_ids: [unassignedId],
         task_ids: [assignedId],
@@ -1225,7 +1233,10 @@ test("root supervises, coordinator receives and assigns, employees accept and re
         done_accepted_tasks: 1,
         accepted_progress: 70,
         completed_today: 1,
+        unfinished_tasks: 1,
       });
+      assert.equal((await snapshot("HCM")).unfinished_tasks, 1);
+      assert.equal((await snapshot("HN")).unfinished_tasks, 0);
       const today = (await coordinator.agent.get(summaryPath)).body.today;
       const casesPath = `${summaryPath}/${workerId}/cases`;
       ok(await worker.agent.get(casesPath), 403);
@@ -1263,20 +1274,31 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       assert.equal(transferred.body.total, 1);
       assert.equal(transferred.body.items[0].accepted_progress, 100);
       assert.equal(transferred.body.items[0].transferred_tasks, 1);
+      assert.equal((await snapshot()).unfinished_tasks, 0);
     },
   );
   await t.test(
-    "coordinator can create and edit employee accounts without metadata fields",
+    "coordinator must choose a branch when creating an employee without selecting a role",
     async () => {
       const email = "default-employee@wf.test";
+      ok(
+        await write(coordinator, "post", "/admin/users", {
+          name: "Nhân viên mặc định",
+          email,
+          password,
+        }),
+        400,
+      );
       const created = await write(coordinator, "post", "/admin/users", {
         name: "Nhân viên mặc định",
         email,
         password,
         department: "Vận hành",
         position: "Xử lý hồ sơ",
+        branch: "HN",
       });
       ok(created, 201);
+      assert.equal(created.body.branch, "HN");
       const id = created.body.id;
       const account = async () => {
         const result = await coordinator.agent.get("/api/admin/users");
@@ -1286,6 +1308,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       const before = await account();
       assert.equal(before.admin_level, 0);
       assert.equal(before.roles, "Nhân viên xử lý");
+      assert.equal(before.branch, "HN");
       const worker = await login(email);
       ok(await worker.agent.get("/api/tasks"));
       ok(await worker.agent.get("/api/admin/users"), 403);
@@ -1293,6 +1316,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
         await write(coordinator, "patch", "/admin/users/" + id, {
           name: "Nhân viên đổi tên",
           active: false,
+          branch: "HCM",
         }),
       );
       const after = await account();
@@ -1301,6 +1325,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       assert.deepEqual(after.role_ids, before.role_ids);
       assert.equal(after.department, "Vận hành");
       assert.equal(after.position, "Xử lý hồ sơ");
+      assert.equal(after.branch, "HCM");
 
       const rootId = (await root.agent.get("/api/auth/me")).body.user.id;
       ok(
@@ -1851,8 +1876,37 @@ test("root supervises, coordinator receives and assigns, employees accept and re
         });
         ok(results);
         assert.equal(results.body.total, issuerTotal);
-        if (issuerTotal) assert.equal(results.body.items[0].id, id);
+        if (issuerTotal) {
+          const [item] = results.body.items;
+          assert.equal(item.id, id);
+          assert.equal(item.notes, intake.notes);
+          assert.equal(item.fee, intake.total_price);
+          assert.deepEqual(
+            item.service_progress.map((service: any) => service.name).sort(),
+            ["Nộp hồ sơ", openCatalog.name].sort(),
+          );
+          if (actor === root || actor === coordinator) {
+            assert.equal(item.received_by_name, "Worker");
+            assert(item.service_progress.every((service: any) => !service.can_report));
+          } else {
+            assert.equal(item.received_by_name, undefined);
+          }
+        }
       }
+      const adminWork = (assignee: string) =>
+        root.agent.get("/api/cases").query({
+          view: "service-results",
+          q: created.body.code,
+          assignee,
+          task_status: "WAITING",
+          task_deadline: "upcoming",
+        });
+      const assignedWork = await adminWork(coworkerId);
+      ok(assignedWork);
+      assert.deepEqual(assignedWork.body.items.map((item: any) => item.id), [id]);
+      const unrelatedWork = await adminWork(employeeId);
+      ok(unrelatedWork);
+      assert.equal(unrelatedWork.body.total, 0);
       const coworkerPool = await coworker.agent.get("/api/cases").query({
         view: "work",
         q: created.body.code,
@@ -2315,7 +2369,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
     },
   );
   await t.test(
-    "employee can archive a visible dossier with active work and admin can restore it",
+    "employee and admin archive the same dossier and hide it from active lists",
     async () => {
       const adminId = (await coordinator.agent.get("/api/auth/me")).body.user
         .id;
@@ -2349,11 +2403,24 @@ test("root supervises, coordinator receives and assigns, employees accept and re
           view: "work",
           q: created.body.code,
         });
+      const adminList = (status?: "ARCHIVED") =>
+        coordinator.agent.get("/api/cases").query({
+          view: "service-results",
+          q: created.body.code,
+          status,
+        });
+      assert.equal((await adminList()).body.total, 1);
       assert.equal((await browse()).body.items[0].can_archive, true);
       ok(await write(coworker, "post", path + "/archive", {}));
       ok(await write(coworker, "post", path + "/archive", {}));
       assert.equal((await browse()).body.total, 0);
       assert.equal((await taskList()).body.total, 0);
+      const active = await adminList();
+      ok(active);
+      assert.equal(active.body.total, 0);
+      const archiveList = await adminList("ARCHIVED");
+      ok(archiveList);
+      assert.equal(archiveList.body.items[0].id, created.body.id);
       const dashboardList = await employee.agent.get("/api/cases").query({
         q: created.body.code,
       });
@@ -2381,6 +2448,16 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       ok(restoredTasks);
       assert.equal(restoredTasks.body.items[0].id, task.id);
       assert.equal(restoredTasks.body.items[0].status, "PROCESSING");
+      ok(await write(coordinator, "post", path + "/archive", {}));
+      ok(await write(coordinator, "post", path + "/archive", {}));
+      assert.equal((await adminList()).body.total, 0);
+      assert.equal((await browse()).body.total, 0);
+      ok(
+        await write(coordinator, "post", path + "/status", {
+          status: archived.body.history[0].old_status,
+          reason: "Khôi phục từ lưu trữ",
+        }),
+      );
     },
   );
   await t.test(
@@ -2423,6 +2500,13 @@ test("root supervises, coordinator receives and assigns, employees accept and re
         }),
         409,
       );
+      const timeSlotPath = `/cases/${dossier.id}/time-slot`;
+      const setTimeSlot = (time_slot: string, previous_time_slot: string | null) =>
+        write(employee, "patch", timeSlotPath, { time_slot, previous_time_slot });
+      ok(await setTimeSlot("AM", null));
+      ok(await setTimeSlot("PM", null), 409);
+      ok(await setTimeSlot("PM", "AM"));
+      ok(await setTimeSlot("NIGHT", "PM"), 400);
       const completion = { outcome: "COMPLETED" };
       const coordinatorList = await coordinator.agent.get("/api/cases").query({
         view: "service-results",
@@ -2457,6 +2541,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       });
       ok(listed);
       assert.equal(listed.body.items[0].payment_code, paymentCode);
+      assert.equal(listed.body.items[0].time_slot, "PM");
       assert.equal(listed.body.items[0].code, dossier.code);
       assert.deepEqual(
         listed.body.items[0].service_progress

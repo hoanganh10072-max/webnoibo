@@ -469,6 +469,13 @@ test("secondary administrator manages employee forms without access to administr
   await expect(dialog.getByLabel(/^(Vai trò|Chức vụ|Phòng ban)$/)).toHaveCount(
     0,
   );
+  const branch = dialog.getByRole("combobox", { name: "Chi nhánh" });
+  await expect(branch).toHaveAttribute("required", "");
+  await expect(branch.getByRole("option")).toHaveText([
+    "Chọn chi nhánh",
+    "Hồ Chí Minh",
+    "Hà Nội",
+  ]);
   await dialog.getByRole("button", { name: "Hủy", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Tìm theo tên, email hoặc mã nhân viên…" })

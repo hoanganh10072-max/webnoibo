@@ -53,14 +53,23 @@ teamProgress.get("/", async (req, res) => {
      ), completed AS (
        SELECT actor_id,count(*)::int AS completed_today
        FROM events WHERE new_status='COMPLETED' GROUP BY actor_id
+     ), unfinished AS (
+       SELECT t.assignee_id,count(*)::int AS unfinished_tasks
+       FROM tasks t JOIN cases dossier ON dossier.id=t.case_id
+       WHERE t.assignee_id IS NOT NULL AND t.status IN ('WAITING','PROCESSING')
+         AND dossier.status IN ('PREPARING','PROCESSING','WAITING')
+         AND ($3::text IS NULL OR dossier.branch=$3)
+       GROUP BY t.assignee_id
      )
      SELECT day::text AS today, coalesce((
        SELECT jsonb_agg(employee ORDER BY employee.name,employee.id) FROM (
          SELECT u.id,u.name,coalesce(a.accepted_cases,0) AS accepted_cases,
            coalesce(a.accepted_tasks,0) AS accepted_tasks,
            coalesce(a.done_accepted_tasks,0) AS done_accepted_tasks,a.accepted_progress,
-           coalesce(c.completed_today,0) AS completed_today
+           coalesce(c.completed_today,0) AS completed_today,
+           coalesce(p.unfinished_tasks,0) AS unfinished_tasks
          FROM users u LEFT JOIN accepted a ON a.actor_id=u.id LEFT JOIN completed c ON c.actor_id=u.id
+         LEFT JOIN unfinished p ON p.assignee_id=u.id
          WHERE ${assignableEmployeeSQL}
        ) AS employee
      ), '[]'::jsonb) AS employees FROM report_day`,

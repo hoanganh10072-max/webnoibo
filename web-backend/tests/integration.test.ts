@@ -89,6 +89,7 @@ test("ERP acceptance lifecycle, authorization and finance integrity", async (t) 
           password,
           role_ids: [roles.find((x: any) => x.name === role).id],
           department: "QA",
+          branch: "HCM",
         });
         ok(r, 201);
         if (name === "Worker") workerId = r.body.id;
@@ -227,6 +228,7 @@ test("ERP acceptance lifecycle, authorization and finance integrity", async (t) 
         email: "secondary-employee@test.local",
         password,
         role_ids: [employeeRole.id],
+        branch: "HN",
       });
       ok(employee, 201);
       ok(

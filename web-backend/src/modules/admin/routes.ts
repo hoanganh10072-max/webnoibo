@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { query, one, transaction } from "../../infrastructure/database.js";
 import { assert, uuid, text, money, date, paging } from "../../core/http.js";
+import { branchCode } from "../../core/branches.js";
 import { employeePermissions } from "../../core/workflow-permissions.js";
 import { permit, passwordHash } from "../../core/auth.js";
 import { audit } from "../../core/audit.js";
@@ -31,7 +32,7 @@ admin.get("/audit", permit("audit.read"), async (req, res) => {
 admin.use("/admin", permit("admin.manage"));
 admin.get("/admin/users", async (req, res) => {
   const users = await query(
-    "SELECT u.id,u.name,u.email,u.active,u.created_at,e.code,e.department,e.position,coalesce(aa.level,0) AS admin_level,coalesce((SELECT json_agg(r.id) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id),'[]') AS role_ids,coalesce((SELECT string_agg(r.name,', ') FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id),'') AS roles FROM users u LEFT JOIN employees e ON e.user_id=u.id LEFT JOIN admin_accounts aa ON aa.user_id=u.id ORDER BY aa.level NULLS LAST,u.name",
+    "SELECT u.id,u.name,u.email,u.active,u.created_at,e.code,e.department,e.position,e.branch,coalesce(aa.level,0) AS admin_level,coalesce((SELECT json_agg(r.id) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id),'[]') AS role_ids,coalesce((SELECT string_agg(r.name,', ') FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id),'') AS roles FROM users u LEFT JOIN employees e ON e.user_id=u.id LEFT JOIN admin_accounts aa ON aa.user_id=u.id ORDER BY aa.level NULLS LAST,u.name",
   );
   res.json(
     users.map((u) => ({
@@ -45,6 +46,7 @@ const account = z.object({
   email: z.email().transform((v) => v.toLowerCase()),
   password: z.string().min(12).max(128),
   role_ids: z.array(uuid).min(1).optional(),
+  branch: branchCode.optional(),
   department: z.string().max(100).default(""),
   position: z.string().max(100).default(""),
   phone: z.string().max(30).default(""),
@@ -68,7 +70,8 @@ admin.post("/admin/users", async (req, res) => {
       assert(workerRole, "Không tìm thấy quyền mặc định cho nhân viên", 409);
       roleIds = [workerRole.id];
     }
-    await validateAccountRoles(req, roleIds, db);
+    const isAdministrator = await validateAccountRoles(req, roleIds, db);
+    assert(isAdministrator || d.branch, "Chọn chi nhánh cho nhân viên", 400);
     const u = await one(
       "INSERT INTO users(name,email,password_hash) VALUES($1,$2,$3) RETURNING id,name,email,active",
       [d.name, d.email, hashed],
@@ -77,15 +80,16 @@ admin.post("/admin/users", async (req, res) => {
     for (const r of roleIds)
       await query("INSERT INTO user_roles VALUES($1,$2)", [u!.id, r], db);
     await query(
-      "INSERT INTO employees(user_id,code,name,phone,department,position) VALUES($1::uuid,'NV-'||upper(substr($1::text,1,8)),$2,$3,$4,$5)",
-      [u!.id, d.name, d.phone, d.department, d.position],
+      "INSERT INTO employees(user_id,code,name,phone,department,position,branch) VALUES($1::uuid,'NV-'||upper(substr($1::text,1,8)),$2,$3,$4,$5,$6)",
+      [u!.id, d.name, d.phone, d.department, d.position, d.branch ?? null],
       db,
     );
     await audit(db, req, "CREATE_ACCOUNT", "users", u!.id, null, {
       ...u,
       role_ids: roleIds,
+      branch: d.branch ?? null,
     });
-    return u;
+    return { ...u, branch: d.branch ?? null };
   });
   res.status(201).json(row);
 });
@@ -96,6 +100,7 @@ admin.patch("/admin/users/:id", async (req, res) => {
         active: z.boolean(),
         role_ids: z.array(uuid).min(1).optional(),
         name: text,
+        branch: branchCode.optional(),
         department: z.string().max(100).optional(),
         position: z.string().max(100).optional(),
       })
@@ -107,7 +112,7 @@ admin.patch("/admin/users/:id", async (req, res) => {
       db,
     );
     const before = await one(
-      "SELECT u.id,u.name,u.email,u.active,coalesce(aa.level,0) AS admin_level FROM users u LEFT JOIN admin_accounts aa ON aa.user_id=u.id WHERE u.id=$1 FOR UPDATE OF u",
+      "SELECT u.id,u.name,u.email,u.active,e.branch,coalesce(aa.level,0) AS admin_level FROM users u LEFT JOIN employees e ON e.user_id=u.id LEFT JOIN admin_accounts aa ON aa.user_id=u.id WHERE u.id=$1 FOR UPDATE OF u",
       [id],
       db,
     );
@@ -130,11 +135,17 @@ admin.patch("/admin/users/:id", async (req, res) => {
       [d.name, d.active, id],
       db,
     );
-    await query(
-      "UPDATE employees SET name=$1,active=$2,department=coalesce($3,department),position=coalesce($4,position) WHERE user_id=$5",
-      [d.name, d.active, d.department ?? null, d.position ?? null, id],
+    const employee = await one(
+      "UPDATE employees SET name=$1,active=$2,department=coalesce($3,department),position=coalesce($4,position),branch=coalesce($5,branch) WHERE user_id=$6 RETURNING user_id",
+      [d.name, d.active, d.department ?? null, d.position ?? null, d.branch ?? null, id],
       db,
     );
+    if (!employee && d.branch && before.admin_level === 0)
+      await query(
+        "INSERT INTO employees(user_id,code,name,active,department,position,branch) VALUES($1::uuid,'NV-'||upper(substr($1::text,1,8)),$2,$3,$4,$5,$6)",
+        [id, d.name, d.active, d.department ?? null, d.position ?? null, d.branch],
+        db,
+      );
     if (d.role_ids) {
       await query(
         "DELETE FROM user_roles WHERE user_id=$1 AND NOT (role_id=ANY($2::uuid[]))",

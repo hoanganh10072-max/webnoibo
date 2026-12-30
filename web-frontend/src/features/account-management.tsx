@@ -14,6 +14,7 @@ import {
 } from "@/components/ui";
 import { useData } from "@/hooks/use-data";
 import { send } from "@/lib/api";
+import { branchLabels, branchOptions, type Branch } from "@/lib/branches";
 
 type Account = {
   id: string;
@@ -22,6 +23,7 @@ type Account = {
   code: string | null;
   department: string | null;
   position: string | null;
+  branch: Branch | null;
   roles: string | null;
   role_ids: string[];
   admin_level: number;
@@ -108,6 +110,13 @@ export function AccountManagement({
           type: "password",
           hint: "Tối thiểu 12 ký tự, bàn giao qua kênh riêng.",
         },
+        {
+          name: "branch",
+          label: "Chi nhánh",
+          options: branchOptions,
+          required: !showAccountDetails,
+          hint: showAccountDetails ? "Bắt buộc với tài khoản nhân viên." : undefined,
+        },
         ...(showAccountDetails
           ? [
               roleField(),
@@ -117,7 +126,8 @@ export function AccountManagement({
           : []),
         { name: "phone", label: "Điện thoại", required: false },
       ],
-      submit: (data) => send("/admin/users", data),
+      submit: (data) =>
+        send("/admin/users", { ...data, branch: data.branch || undefined }),
     });
 
   const editAccount = (account: Account) =>
@@ -146,6 +156,13 @@ export function AccountManagement({
           ? []
           : [
               {
+                name: "branch",
+                label: "Chi nhánh",
+                options: branchOptions,
+                value: account.branch,
+                required: Boolean(account.branch),
+              },
+              {
                 name: "active",
                 label: "Tài khoản đang hoạt động",
                 type: "checkbox",
@@ -157,7 +174,11 @@ export function AccountManagement({
       submit: (data) =>
         send(
           `/admin/users/${account.id}`,
-          { ...data, active: account.admin_level === 1 || data.active },
+          {
+            ...data,
+            active: account.admin_level === 1 || data.active,
+            branch: data.branch || undefined,
+          },
           "PATCH",
         ),
     });
@@ -208,6 +229,7 @@ export function AccountManagement({
             headers={[
               "Nhân viên",
               "Email",
+              "Chi nhánh",
               ...(showAccountDetails ? ["Vai trò", "Phòng ban"] : []),
               "Trạng thái",
               "",
@@ -220,6 +242,7 @@ export function AccountManagement({
                   <small className="stage-name">{account.code}</small>
                 </td>
                 <td>{account.email}</td>
+                <td>{account.branch ? branchLabels[account.branch] : "—"}</td>
                 {showAccountDetails && (
                   <>
                     <td>{account.roles}</td>

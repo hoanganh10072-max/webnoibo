@@ -77,7 +77,9 @@ export function CaseDetail({
       : null;
   const canRestore =
     can("cases.write") &&
-    ["PREPARING", "PROCESSING", "WAITING"].includes(archivedFrom);
+    ["PREPARING", "PROCESSING", "WAITING", "COMPLETED", "CANCELLED"].includes(
+      archivedFrom,
+    );
   const stampLabel = caseStampOptions.find(
     (option) => option.value === c.stamp_type,
   )?.label;
@@ -219,7 +221,7 @@ export function CaseDetail({
                   setForm({
                     title: `Khôi phục hồ sơ ${c.code}`,
                     fields: [],
-                    description: "Hồ sơ sẽ trở lại danh sách xử lý.",
+                    description: "Hồ sơ sẽ trở lại danh sách với trạng thái trước khi xóa.",
                     submitLabel: "Khôi phục hồ sơ",
                     submit: () =>
                       send(`/cases/${id}/status`, {

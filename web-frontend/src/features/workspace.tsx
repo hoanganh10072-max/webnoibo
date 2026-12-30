@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Users,
@@ -14,6 +14,7 @@ import {
   Clock3,
   Download,
   MoreHorizontal,
+  Trash2,
   Building2,
   UserRound,
   FileCheck2,
@@ -40,7 +41,12 @@ import {
   today,
   number,
 } from "@/lib/api";
-import { branchOptions, defaultBranch } from "@/lib/branches";
+import {
+  branchLabels,
+  branchOptions,
+  defaultBranch,
+  type Branch,
+} from "@/lib/branches";
 import { useData, useDebounce } from "@/hooks/use-data";
 import { useAuth } from "@/components/shell";
 import {
@@ -74,6 +80,16 @@ const opts = (rows: any[] = [], label = "name") =>
   rows.map((r) => ({ value: r.id, label: r[label] }));
 const statuses = (values: string[]) =>
   values.map((v) => ({ value: v, label: labels[v] }));
+const taskStatuses = statuses([
+  "WAITING",
+  "PROCESSING",
+  "COMPLETED",
+  "DECLINED",
+]);
+const taskDeadlines = [
+  { value: "overdue", label: "Quá hạn" },
+  { value: "upcoming", label: "Sắp đến hạn" },
+];
 const customerKinds = ["BUSINESS", "PERSONAL"] as const;
 type CustomerKind = (typeof customerKinds)[number];
 const customerKindOptions = statuses([...customerKinds]);
@@ -99,6 +115,23 @@ const caseServiceStatusLabels: Record<CaseServiceProgress["status"], string> = {
   INCOMPLETE: "Chưa hoàn thành",
   ISSUE: "Có sự cố",
 };
+function CaseServiceStatus({ status }: { status: CaseServiceProgress["status"] }) {
+  return (
+    <span
+      className="case-service-status"
+      data-status={status}
+      role="img"
+      aria-label={caseServiceStatusLabels[status]}
+    >
+      {status === "COMPLETED" && (
+        <Check size={13} strokeWidth={2.5} aria-hidden="true" />
+      )}
+      {status === "ISSUE" && (
+        <X size={13} strokeWidth={2.5} aria-hidden="true" />
+      )}
+    </span>
+  );
+}
 function CaseServiceCard({
   service,
   busy,
@@ -128,21 +161,7 @@ function CaseServiceCard({
     undoOutcome === "REOPEN"
       ? undoOutcome
       : (service.withdrawable_issue_ids ?? []).join(",");
-  const indicator = (
-    <span
-      className="case-service-status"
-      data-status={service.status}
-      role="img"
-      aria-label={caseServiceStatusLabels[service.status]}
-    >
-      {service.status === "COMPLETED" && (
-        <Check size={13} strokeWidth={2.5} aria-hidden="true" />
-      )}
-      {service.status === "ISSUE" && (
-        <X size={13} strokeWidth={2.5} aria-hidden="true" />
-      )}
-    </span>
-  );
+  const indicator = <CaseServiceStatus status={service.status} />;
   const content = (
     <>
       <span>{service.name}</span>
@@ -223,12 +242,15 @@ function CaseServiceCard({
     </div>
   );
 }
-const caseTextFields = {
-  notes: { label: "Ghi chú", path: "notes", limit: 3000 },
-  payment_code: { label: "Mã thanh toán", path: "payment-code", limit: 255 },
+const caseTimeSlots = { AM: "Sáng", PM: "Chiều" } as const;
+const caseTimeSlotLabel = (slot: keyof typeof caseTimeSlots | null | undefined) =>
+  slot ? caseTimeSlots[slot] : "—";
+const caseInlineFields = {
+  notes: { label: "Ghi chú", path: "notes" },
+  time_slot: { label: "Buổi", path: "time-slot" },
 };
 
-function CaseTextEditor({
+function CaseFieldEditor({
   id,
   code,
   field,
@@ -236,7 +258,7 @@ function CaseTextEditor({
 }: {
   id: string;
   code: string;
-  field: keyof typeof caseTextFields;
+  field: keyof typeof caseInlineFields;
   value: string;
 }) {
   const [saved, setSaved] = useState(value);
@@ -245,55 +267,74 @@ function CaseTextEditor({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const changed = draft.trim() !== saved;
-  const { label, path, limit } = caseTextFields[field];
-  const inputProps = {
-    "aria-label": `${label} hồ sơ ${code}`,
-    placeholder: `Nhập ${label.toLowerCase()}…`,
-    maxLength: limit,
-    value: draft,
-    readOnly: saving,
-    onChange: (event: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => {
-      setDraft(event.target.value);
-      setError("");
-      setMessage("");
-    },
+  const { label, path } = caseInlineFields[field];
+  const isSlot = field === "time_slot";
+  const save = async (next: string) => {
+    if (saving || next.trim() === saved) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await send(
+        `/cases/${id}/${path}`,
+        {
+          [field]: isSlot && next === "" ? null : next,
+          [`previous_${field}`]: isSlot && saved === "" ? null : saved,
+        },
+        "PATCH",
+      );
+      setSaved(result[field] ?? "");
+      setDraft(result[field] ?? "");
+      setMessage("Đã lưu");
+    } catch (failure) {
+      if (isSlot) setDraft(saved);
+      setError((failure as Error).message);
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <form
       className="case-text-editor"
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.preventDefault();
-        if (!changed || saving) return;
-        setSaving(true);
-        setError("");
-        setMessage("");
-        try {
-          const result = await send(
-            `/cases/${id}/${path}`,
-            { [field]: draft, [`previous_${field}`]: saved },
-            "PATCH",
-          );
-          setSaved(result[field]);
-          setDraft(result[field]);
-          setMessage("Đã lưu");
-        } catch (failure) {
-          setError((failure as Error).message);
-        } finally {
-          setSaving(false);
-        }
+        if (!isSlot) void save(draft);
       }}
     >
-      {field === "notes" ? (
-        <textarea {...inputProps} rows={2} />
+      {isSlot ? (
+        <select
+          aria-label={`${label} hồ sơ ${code}`}
+          value={draft}
+          disabled={saving}
+          onChange={(event) => {
+            const next = event.target.value;
+            setDraft(next);
+            void save(next);
+          }}
+        >
+          <option value="">Chọn buổi</option>
+          {Object.entries(caseTimeSlots).map(([code, name]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </select>
       ) : (
-        <input
-          {...inputProps}
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
+        <textarea
+          aria-label={`${label} hồ sơ ${code}`}
+          placeholder="Nhập ghi chú…"
+          maxLength={3000}
+          value={draft}
+          readOnly={saving}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setError("");
+            setMessage("");
+          }}
+          rows={2}
         />
       )}
-      {changed && (
+      {!isSlot && changed && (
         <button type="submit" className="btn secondary small" disabled={saving}>
           {saving ? "Đang lưu…" : `Lưu ${label.toLowerCase()}`}
         </button>
@@ -347,15 +388,31 @@ export function WorkspacePage({ section }: { section: string }) {
     </Empty>
   );
 }
-export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
-  const { can, user, branch } = useAuth();
-  const browseWork = !dashboard && user.adminLevel === 0 && can("tasks.read");
+export function CasesPage({
+  dashboard = false,
+  taskDetails = false,
+}: {
+  dashboard?: boolean;
+  taskDetails?: boolean;
+}) {
+  const { can, user } = useAuth();
+  const adminOverview = dashboard && user.adminLevel > 0;
+  const employeeOverview = dashboard && user.adminLevel === 0;
+  const employeeCaseList = !dashboard && user.adminLevel === 0;
+  const browseWork = employeeCaseList && can("tasks.read");
   const coordinatorCases = user.adminLevel === 2 && can("cases.write");
-  const detailedCases = browseWork || coordinatorCases;
+  const managedCases = taskDetails || coordinatorCases;
+  const detailedCases = browseWork || (managedCases && !adminOverview);
+  const canArchiveCases = user.scope === "ALL" && can("cases.write");
+  const adminCaseList = user.adminLevel > 0;
   const employeeIntake = user.adminLevel === 0 && can("cases.intake");
   const [q, setQ] = useState(""),
     [page, setPage] = useState(1),
     [service, setService] = useState(""),
+    [showArchived, setShowArchived] = useState(false),
+    [assignee, setAssignee] = useState(""),
+    [taskStatus, setTaskStatus] = useState(""),
+    [taskDeadline, setTaskDeadline] = useState(""),
     [savingResult, setSavingResult] = useState(false),
     [resultFeedback, setResultFeedback] = useState<{
       text: string;
@@ -380,24 +437,50 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
     > | null>(null);
   const search = useDebounce(q);
   const catalog = useData("/catalog"),
-    stats = useData(dashboard ? "/dashboard?" + params({ branch }) : null);
+    stats = useData(dashboard ? "/dashboard" : null);
   const limit = dashboard ? 5 : 10;
   const list = useData(
     "/cases?" +
       params({
-        branch,
         service,
+        status: showArchived ? "ARCHIVED" : undefined,
         q: search.trim(),
-        search_by: "customer_company",
+        search_by: taskDetails ? "all" : "customer_company",
+        assignee,
+        task_status: taskStatus,
+        task_deadline: taskDeadline,
         page,
         limit,
-        view: detailedCases
+        view: detailedCases || adminOverview
           ? "service-results"
           : user.adminLevel === 0
             ? "mine"
             : undefined,
       }),
   );
+  const refreshCases = list.refresh;
+  const refreshStats = stats.refresh;
+  useEffect(() => {
+    if (!adminCaseList) return;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      refreshCases();
+      if (dashboard) refreshStats();
+    };
+    const timer = window.setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [adminCaseList, dashboard, refreshCases, refreshStats]);
+  const lastPage =
+    list.data?.page === page
+      ? Math.max(1, Math.ceil(list.data.total / limit))
+      : page;
+  useEffect(() => {
+    if (lastPage < page) setPage(lastPage);
+  }, [lastPage, page]);
   const saveServiceOutcome = async (
     caseId: string,
     service: CaseServiceProgress,
@@ -435,6 +518,19 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
         {employeeIntake ? "Tải hồ sơ lên" : "Tiếp nhận hồ sơ"}
       </AddButton>
     ) : undefined;
+  const refreshAction = (
+    <button
+      className="btn secondary"
+      disabled={savingResult}
+      onClick={() => {
+        setResultFeedback(null);
+        list.reload();
+        stats.reload();
+      }}
+    >
+      Làm mới
+    </button>
+  );
   return (
     <>
       {dashboard ? (
@@ -450,6 +546,19 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
             {intakeAction}
           </div>
         </section>
+      ) : taskDetails ? (
+        <PageTitle
+          title="Công việc"
+          illustrated
+          description="Theo dõi hồ sơ và tiến độ công việc của nhân viên."
+          action={
+            can("tasks.assign") ? (
+              <Link className="btn secondary" href="/cases">
+                Giao việc từ hồ sơ
+              </Link>
+            ) : undefined
+          }
+        />
       ) : (
         <PageTitle
           title={browseWork ? "Hồ sơ" : "Quản lý hồ sơ"}
@@ -458,7 +567,7 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
               ? "Ghi nhận hoàn thành hoặc báo sự cố trên từng dịch vụ."
               : "Quản lý xuyên suốt từ tiếp nhận đến hoàn tất dịch vụ."
           }
-          action={intakeAction}
+          action={employeeCaseList ? undefined : intakeAction}
           illustrated
         />
       )}
@@ -531,33 +640,49 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
           )}
         </>
       )}
-      <section className={detailedCases ? "panel employee-cases" : "panel"}>
+      {taskDetails && can("employees.read") && (
+        <TeamProgressPanel
+          onReload={list.reload}
+          onSelectEmployee={(id) => {
+            setAssignee(id);
+            setQ("");
+            setService("");
+            setTaskStatus("");
+            setTaskDeadline("");
+            setPage(1);
+          }}
+        />
+      )}
+      <section
+        className={
+          detailedCases
+            ? "panel employee-cases"
+            : adminOverview
+              ? "panel overview-cases"
+              : "panel"
+        }
+        id={taskDetails ? "employee-task-list" : undefined}
+      >
         <div className="panel-head">
           <div>
             <h2>
-              {user.adminLevel === 0
-                ? "Hồ sơ tôi tải lên"
-                : "Khách hàng và hồ sơ"}{" "}
+              {taskDetails
+                ? "Chi tiết đầu việc"
+                : user.adminLevel === 0
+                  ? "Hồ sơ tôi tải lên"
+                  : "Khách hàng và hồ sơ"}{" "}
               <span className="count-label">{list.data?.total ?? 0}</span>
             </h2>
             {browseWork && employeeIntake && (
               <p>Chỉnh sửa hồ sơ và ghi kết quả dịch vụ ngay trong bảng.</p>
             )}
-            {!browseWork && <p>Tất cả thông tin hồ sơ trong một nơi.</p>}
+            {!browseWork && !taskDetails && (
+              <p>Tất cả thông tin hồ sơ trong một nơi.</p>
+            )}
           </div>
-          <div className="row-actions">
-            <button
-              className="btn secondary"
-              disabled={savingResult}
-              onClick={() => {
-                setResultFeedback(null);
-                list.reload();
-                stats.reload();
-              }}
-            >
-              Làm mới
-            </button>
-          </div>
+          {!employeeCaseList && (
+            <div className="row-actions">{refreshAction}</div>
+          )}
         </div>
         <div className="filters">
           <SearchInput
@@ -566,7 +691,11 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
               setQ(v);
               setPage(1);
             }}
-            placeholder="Tìm theo tên công ty hoặc tên khách hàng…"
+            placeholder={
+              taskDetails
+                ? "Tìm đầu việc, khách hàng hoặc mã hồ sơ…"
+                : "Tìm theo tên công ty hoặc tên khách hàng…"
+            }
           />
           <Select
             label="Dịch vụ"
@@ -577,6 +706,60 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
             }}
             options={opts(catalog.data?.services)}
           />
+          {adminCaseList && (
+            <select
+              aria-label="Lưu trữ hồ sơ"
+              value={showArchived ? "archived" : "current"}
+              onChange={(event) => {
+                setShowArchived(event.target.value === "archived");
+                setPage(1);
+              }}
+            >
+              <option value="current">Hồ sơ hiện hành</option>
+              <option value="archived">Hồ sơ đã lưu trữ</option>
+            </select>
+          )}
+          {taskDetails && (
+            <>
+              <Select
+                label="Nhân viên"
+                value={assignee}
+                onChange={(value) => {
+                  setAssignee(value);
+                  setPage(1);
+                }}
+                options={opts(catalog.data?.employees)}
+              />
+              <Select
+                label="Trạng thái đầu việc"
+                value={taskStatus}
+                onChange={(value) => {
+                  setTaskStatus(value);
+                  setPage(1);
+                }}
+                options={taskStatuses}
+              />
+              <Select
+                label="Hạn xử lý"
+                value={taskDeadline}
+                onChange={(value) => {
+                  setTaskDeadline(value);
+                  setPage(1);
+                }}
+                options={taskDeadlines}
+              />
+            </>
+          )}
+          {employeeCaseList && (
+            <div
+              className="row-actions employee-case-actions"
+              role="group"
+              aria-label="Thao tác hồ sơ"
+            >
+              {intakeAction}
+              {refreshAction}
+            </div>
+          )}
         </div>
         {resultFeedback?.error && <ErrorBox error={resultFeedback.error} />}
         {resultFeedback?.text && (
@@ -599,10 +782,13 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
           <>
             {detailedCases ? (
               <Table
-                scrollLabel="Danh sách hồ sơ đang xử lý"
+                scrollLabel={
+                  taskDetails ? "Danh sách hồ sơ" : "Danh sách hồ sơ đang xử lý"
+                }
                 headers={[
                   "Tên công ty",
                   "Khách hàng",
+                  ...(employeeCaseList ? ["Chi nhánh"] : []),
                   "Loại hồ sơ",
                   "Dịch vụ cần làm",
                   "Loại tem",
@@ -612,7 +798,7 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
                   "Ngày trả dự kiến",
                   "Mức độ ưu tiên",
                   "Ghi chú",
-                  "Mã thanh toán",
+                  "Buổi",
                   "Tổng tiền",
                   "Thao tác",
                 ]}
@@ -622,7 +808,7 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
                     c.service_progress ?? [];
                   const editable =
                     employeeIntake ||
-                    (coordinatorCases &&
+                    (managedCases &&
                       ["PREPARING", "PROCESSING", "WAITING"].includes(
                         c.status,
                       ));
@@ -636,7 +822,7 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
                         {c.company_name || "—"}
                       </td>
                       <td>
-                        {coordinatorCases ? (
+                        {managedCases ? (
                           <Link
                             className="customer-link"
                             href={`/cases/${c.id}`}
@@ -647,8 +833,15 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
                           c.customer_name || "—"
                         )}
                         <small className="stage-name">{c.code}</small>
-                        {coordinatorCases && <Badge value={c.status} />}
+                        {managedCases && <Badge value={c.status} />}
                       </td>
+                      {employeeCaseList && (
+                        <td className="case-nowrap">
+                          {c.branch === "HCM"
+                            ? "TP.HCM"
+                            : (branchLabels[c.branch as Branch] ?? "—")}
+                        </td>
+                      )}
                       <td>{c.type_name || "—"}</td>
                       <td className="case-table-services">
                         {services.length ? (
@@ -682,12 +875,12 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
                                       })
                                     }
                                   />
-                                  {coordinatorCases && item.assignee_name && (
+                                  {managedCases && item.assignee_name && (
                                     <small className="stage-name">
                                       {item.assignee_name}
                                     </small>
                                   )}
-                                  {coordinatorCases && item.can_assign && (
+                                  {managedCases && item.can_assign && (
                                     <button
                                       type="button"
                                       className="btn secondary small"
@@ -726,7 +919,7 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
                       <td>{c.priority ? <Badge value={c.priority} /> : "—"}</td>
                       <td className="case-table-notes">
                         {editable ? (
-                          <CaseTextEditor
+                          <CaseFieldEditor
                             id={c.id}
                             code={c.code}
                             field="notes"
@@ -735,17 +928,23 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
                         ) : (
                           c.notes || "—"
                         )}
+                        {managedCases && c.employee_notes && (
+                          <small className="stage-name">
+                            Ghi chú nhân viên: {c.employee_notes}
+                          </small>
+                        )}
                       </td>
-                      <td className="case-payment-code">
+                      <td className="case-time-slot">
                         {editable ? (
-                          <CaseTextEditor
+                          <CaseFieldEditor
+                            key={c.time_slot ?? ""}
                             id={c.id}
                             code={c.code}
-                            field="payment_code"
-                            value={c.payment_code ?? c.code}
+                            field="time_slot"
+                            value={c.time_slot ?? ""}
                           />
                         ) : (
-                          (c.payment_code ?? c.code) || "—"
+                          caseTimeSlotLabel(c.time_slot)
                         )}
                       </td>
                       <td className="case-nowrap money">{vnd(c.fee)}</td>
@@ -770,13 +969,25 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
                             </button>
                           </div>
                         )}
-                        {coordinatorCases && (
-                          <Link
-                            className="btn secondary small"
-                            href={`/cases/${c.id}`}
-                          >
-                            Chi tiết
-                          </Link>
+                        {managedCases && (
+                          <div className="case-row-actions">
+                            <Link
+                              className="btn secondary small"
+                              href={`/cases/${c.id}`}
+                            >
+                              Chi tiết
+                            </Link>
+                            {canArchiveCases && c.status !== "ARCHIVED" && (
+                              <button
+                                type="button"
+                                className="btn secondary small case-delete"
+                                aria-label={`Xóa hồ sơ ${c.code}`}
+                                onClick={() => setArchivingCase(c)}
+                              >
+                                Xóa hồ sơ
+                              </button>
+                            )}
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -785,13 +996,21 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
               </Table>
             ) : (
               <Table
+                scrollLabel={
+                  adminOverview ? "Danh sách hồ sơ tổng quan" : undefined
+                }
                 headers={[
                   "",
                   "Khách hàng / Hồ sơ",
+                  ...(adminOverview ? ["Nhân viên tiếp nhận"] : []),
                   "Loại hồ sơ",
-                  "Tiến độ đầu việc",
+                  ...(adminOverview
+                    ? ["Dịch vụ cần làm", "Loại tem", "Đơn vị tiếp nhận"]
+                    : ["Tiến độ đầu việc"]),
                   "Tiếp nhận",
+                  ...(adminOverview ? ["Ngày nộp dự kiến"] : []),
                   "Hẹn trả",
+                  ...(employeeOverview ? ["Buổi"] : []),
                   ...(can("finance.read") || can("cases.write")
                     ? ["Phí dịch vụ"]
                     : []),
@@ -803,12 +1022,22 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
                   <CaseRow
                     key={c.id}
                     row={c}
+                    overview={adminOverview}
+                    showTimeSlot={employeeOverview}
                     financial={can("finance.read") || can("cases.write")}
                     showAssignmentProgress={user.scope === "ALL"}
                     assignees={
                       can("tasks.assign") ? catalog.data?.assignees : undefined
                     }
-                    onAssigned={dashboard ? stats.reload : undefined}
+                    onAssigned={() => {
+                      list.refresh();
+                      if (dashboard) stats.reload();
+                    }}
+                    onArchive={
+                      canArchiveCases && c.status !== "ARCHIVED"
+                        ? () => setArchivingCase(c)
+                        : undefined
+                    }
                   />
                 ))}
               </Table>
@@ -920,7 +1149,6 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
           userId={user.id}
           requireAssignments={user.adminLevel === 2}
           employeeIntake={employeeIntake}
-          branch={branch}
           onClose={() => setIntakeOpen(false)}
         />
       )}
@@ -942,6 +1170,7 @@ export function CasesPage({ dashboard = false }: { dashboard?: boolean }) {
             await send(`/cases/${archivingCase.id}/archive`, {});
             if (page > 1 && list.data?.items.length === 1) setPage(page - 1);
             else list.reload();
+            if (dashboard) stats.refresh();
           }}
         >
           <p>
@@ -1027,21 +1256,27 @@ const caseWorkHeaders = [
   "Hạn xử lý",
   "Trạng thái",
 ];
-
 function CaseRow({
   row: c,
+  overview,
+  showTimeSlot,
   financial,
   showAssignmentProgress,
   assignees,
   onAssigned,
+  onArchive,
 }: {
   row: any;
+  overview: boolean;
+  showTimeSlot: boolean;
   financial: boolean;
   showAssignmentProgress: boolean;
   assignees?: { id: string; name: string }[];
   onAssigned?: () => void;
+  onArchive?: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [openWork, setOpenWork] = useState<{ serviceId?: string } | null>(null);
+  const expanded = openWork !== null;
   const [assigning, setAssigning] = useState<PreviewService | null>(null);
   const details = useData<{
     status: string;
@@ -1056,6 +1291,14 @@ function CaseRow({
     details.data?.services.filter(
       (service) => !servicesWithTasks.has(service.id),
     ) ?? [];
+  const selectedService = openWork?.serviceId;
+  const shownTasks = selectedService
+    ? tasks.filter((task) => task.service_id === selectedService)
+    : tasks;
+  const shownUnassigned = selectedService
+    ? servicesWithoutTasks.filter((service) => service.id === selectedService)
+    : servicesWithoutTasks;
+  const overviewServices: CaseServiceProgress[] = c.service_progress ?? [];
   const canAssign =
     Boolean(assignees?.length) &&
     ["PREPARING", "PROCESSING", "WAITING"].includes(
@@ -1090,7 +1333,7 @@ function CaseRow({
             className="expand-btn"
             aria-label={"Mở đầu việc " + c.code}
             aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => setOpenWork(expanded ? null : {})}
           >
             {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
           </button>
@@ -1105,9 +1348,40 @@ function CaseRow({
             {c.priority && <Badge value={c.priority} />}
           </div>
         </td>
+        {overview && <td>{c.received_by_name || "—"}</td>}
         <td>{c.type_name}</td>
-        <td>
-          {workTotal > 0 ? (
+        <td className={overview ? "case-table-services" : undefined}>
+          {overview ? (
+            overviewServices.length ? (
+              <ul className="case-service-progress">
+                {overviewServices
+                  .slice()
+                  .sort(compareEmployeeServices)
+                  .map((service) => (
+                    <li key={service.id}>
+                      <button
+                        type="button"
+                        className="case-service-card"
+                        aria-label={`Xem đầu việc ${service.name} · ${caseServiceStatusLabels[service.status]}`}
+                        aria-expanded={selectedService === service.id}
+                        onClick={() =>
+                          setOpenWork(
+                            selectedService === service.id
+                              ? null
+                              : { serviceId: service.id },
+                          )
+                        }
+                      >
+                        <span>{service.name}</span>
+                        <CaseServiceStatus status={service.status} />
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              c.services || "—"
+            )
+          ) : workTotal > 0 ? (
             <div className="case-task-progress">
               {showAssignmentProgress && (
                 <>
@@ -1140,7 +1414,17 @@ function CaseRow({
             <small>Chưa có đầu việc</small>
           )}
         </td>
+        {overview && (
+          <>
+            <td>
+              {caseStampOptions.find(({ value }) => value === c.stamp_type)
+                ?.label ?? "—"}
+            </td>
+            <td>{branchLabels[c.branch as Branch] ?? "—"}</td>
+          </>
+        )}
         <td>{day(c.received_at)}</td>
+        {overview && <td>{day(c.submission_due_at)}</td>}
         <td>
           <span
             className={
@@ -1153,30 +1437,49 @@ function CaseRow({
             {day(c.due_at)}
           </span>
         </td>
+        {showTimeSlot && <td>{caseTimeSlotLabel(c.time_slot)}</td>}
         {financial && <td className="money">{vnd(c.fee)}</td>}
         <td>
           <Badge value={c.status} />
         </td>
         <td>
-          <Link
-            className="icon-btn"
-            href={casePath}
-            aria-label={"Chi tiết " + c.code}
-          >
-            <MoreHorizontal size={19} />
-          </Link>
+          <div className="row-actions">
+            <Link
+              className="icon-btn"
+              href={casePath}
+              aria-label={"Chi tiết " + c.code}
+            >
+              <MoreHorizontal size={19} />
+            </Link>
+            {onArchive && (
+              <button
+                type="button"
+                className="icon-btn danger-text"
+                aria-label={`Xóa hồ sơ ${c.code}`}
+                title="Xóa hồ sơ"
+                onClick={onArchive}
+              >
+                <Trash2 size={17} />
+              </button>
+            )}
+          </div>
         </td>
       </tr>
       {expanded && (
         <tr>
-          <td colSpan={financial ? 9 : 8} className="expanded-content">
+          <td
+            colSpan={
+              (financial ? 9 : 8) + (overview ? 4 : 0) + (showTimeSlot ? 1 : 0)
+            }
+            className="expanded-content"
+          >
             {details.error ? (
               <ErrorBox error={details.error} retry={details.reload} />
             ) : details.loading || !details.data ? (
               <Loading />
-            ) : tasks.length || servicesWithoutTasks.length ? (
+            ) : shownTasks.length || shownUnassigned.length ? (
               <Table headers={caseWorkHeaders}>
-                {servicesWithoutTasks.map((service) => (
+                {shownUnassigned.map((service) => (
                   <tr key={service.id}>
                     <td>{service.name}</td>
                     <td>{service.name}</td>
@@ -1206,7 +1509,7 @@ function CaseRow({
                     </td>
                   </tr>
                 ))}
-                {tasks.map((t) => (
+                {shownTasks.map((t) => (
                   <tr key={t.id}>
                     <td>{t.service_name}</td>
                     <td>{t.title}</td>
@@ -1430,7 +1733,7 @@ function CompanyCustomers({
 }
 
 function CustomersPage() {
-  const { can, branch, user } = useAuth();
+  const { can, user } = useAuth();
   const employee = user.adminLevel === 0;
   const canManageCustomers = can("customers.write");
   const canCreateCompany =
@@ -1446,12 +1749,10 @@ function CustomersPage() {
   const debounced = useDebounce(q);
   const list = useData(
     can("customers.read")
-      ? "/customers?" + params({ q: debounced, page, kind, sort, branch })
+      ? "/customers?" + params({ q: debounced, page, kind, sort })
       : null,
   );
-  const detail = useData(
-    selected ? `/customers/${selected.id}?` + params({ branch }) : null,
-  );
+  const detail = useData(selected ? `/customers/${selected.id}` : null);
   const companyFields = (company: any) =>
     customerFields(company).filter(
       ({ name }) =>
@@ -1463,22 +1764,17 @@ function CustomersPage() {
       title: companyAction,
       fields: [
         ...companyFields({ kind: "BUSINESS" }),
-        ...(employee
-          ? [
-              {
-                name: "branch",
-                label: "Chi nhánh",
-                value: defaultBranch,
-                options: branchOptions,
-              },
-            ]
-          : []),
+        {
+          name: "branch",
+          label: "Chi nhánh",
+          value: defaultBranch,
+          options: branchOptions,
+        },
       ],
       submit: async (data) => {
         await send("/customers", {
           ...data,
           kind: "BUSINESS",
-          branch: employee ? data.branch : (branch ?? undefined),
         });
         setQ("");
         setPage(1);
@@ -1754,6 +2050,7 @@ type TeamTaskSummary = {
     done_accepted_tasks: number;
     accepted_progress: number | null;
     completed_today: number;
+    unfinished_tasks: number;
   }[];
 };
 
@@ -1802,11 +2099,10 @@ function ReceivedCasesDialog({
   employee: { id: string; name: string; day: string };
   onClose: () => void;
 }) {
-  const { branch } = useAuth();
   const [page, setPage] = useState(1);
   const cases = useData<ReceivedCasesResponse>(
     `/tasks/team-progress/${employee.id}/cases?` +
-      params({ day: employee.day, page, branch }),
+      params({ day: employee.day, page }),
   );
 
   return (
@@ -1873,26 +2169,131 @@ function ReceivedCasesDialog({
   );
 }
 
+function TeamProgressPanel({
+  onReload,
+  onSelectEmployee,
+}: {
+  onReload: () => void;
+  onSelectEmployee: (id: string) => void;
+}) {
+  const team = useData<TeamTaskSummary>("/tasks/team-progress");
+  const teamSummary = team.data;
+  const [receivedBy, setReceivedBy] = useState<{
+    id: string;
+    name: string;
+    day: string;
+  } | null>(null);
+  return (
+    <>
+      <section className="panel" aria-labelledby="team-progress-title">
+        <div className="panel-head">
+          <div>
+            <h2 id="team-progress-title">Tiến độ nhân viên hôm nay</h2>
+            {teamSummary && <p>{day(teamSummary.today)}</p>}
+          </div>
+          <button
+            className="btn secondary"
+            onClick={() => {
+              team.reload();
+              onReload();
+            }}
+          >
+            Làm mới
+          </button>
+        </div>
+        {team.error ? (
+          <ErrorBox error={team.error} retry={team.reload} />
+        ) : team.loading ? (
+          <Loading />
+        ) : teamSummary?.employees.length ? (
+          <Table
+            headers={[
+              "Nhân viên",
+              "Hồ sơ nhận hôm nay",
+              "Đầu việc hoàn thành hôm nay",
+              "Đầu việc chưa hoàn thành",
+              "Tiến độ việc nhận hôm nay",
+            ]}
+          >
+            {teamSummary.employees.map((employee) => (
+              <tr key={employee.id}>
+                <td>
+                  <a
+                    className="customer-link"
+                    href="#employee-task-list"
+                    onClick={() => onSelectEmployee(employee.id)}
+                  >
+                    {employee.name}
+                  </a>
+                </td>
+                <td>
+                  {employee.accepted_cases > 0 ? (
+                    <button
+                      type="button"
+                      className="btn secondary small"
+                      aria-label={`Xem ${employee.accepted_cases} hồ sơ nhận hôm nay của ${employee.name}`}
+                      onClick={() =>
+                        setReceivedBy({
+                          id: employee.id,
+                          name: employee.name,
+                          day: teamSummary.today,
+                        })
+                      }
+                    >
+                      {number(employee.accepted_cases)}
+                    </button>
+                  ) : (
+                    0
+                  )}
+                </td>
+                <td>{number(employee.completed_today)}</td>
+                <td>{number(employee.unfinished_tasks)}</td>
+                <td>
+                  {employee.accepted_progress === null ? (
+                    "—"
+                  ) : (
+                    <AcceptedTaskProgress
+                      progress={employee.accepted_progress}
+                      done={employee.done_accepted_tasks}
+                      total={employee.accepted_tasks}
+                    />
+                  )}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        ) : (
+          <Empty text="Chưa có nhân viên xử lý" hint="" />
+        )}
+      </section>
+      {receivedBy && (
+        <ReceivedCasesDialog
+          employee={receivedBy}
+          onClose={() => setReceivedBy(null)}
+        />
+      )}
+    </>
+  );
+}
+
 function TasksPage() {
-  const { can, user, branch } = useAuth();
+  const { can, user } = useAuth();
+  if (user.adminLevel > 0 && can("cases.read") && can("cases.write"))
+    return <CasesPage taskDetails />;
+  return <TaskListPage />;
+}
+
+function TaskListPage() {
+  const { can, user } = useAuth();
   const monitorTeam = user.adminLevel > 0 && can("employees.read");
   const [q, setQ] = useState(""),
     [page, setPage] = useState(1),
     [status, setStatus] = useState(""),
     [assignee, setAssignee] = useState(""),
     [deadline, setDeadline] = useState(""),
-    [receivedBy, setReceivedBy] = useState<{
-      id: string;
-      name: string;
-      day: string;
-    } | null>(null),
     [form, setForm] = useState<FormConfig | null>(null);
   const search = useDebounce(q),
     catalog = useData(can("tasks.assign") ? "/catalog" : null);
-  const team = useData<TeamTaskSummary>(
-    monitorTeam ? "/tasks/team-progress?" + params({ branch }) : null,
-  );
-  const teamSummary = team.data;
   const list = useData(
     "/tasks?" +
       params({
@@ -1902,7 +2303,6 @@ function TasksPage() {
         assignee,
         deadline,
         sort: "deadline",
-        branch,
       }),
   );
   return (
@@ -1924,91 +2324,16 @@ function TasksPage() {
         }
       />
       {monitorTeam && (
-        <section className="panel" aria-labelledby="team-progress-title">
-          <div className="panel-head">
-            <div>
-              <h2 id="team-progress-title">Tiến độ nhân viên hôm nay</h2>
-              {teamSummary && <p>{day(teamSummary.today)}</p>}
-            </div>
-            <button
-              className="btn secondary"
-              onClick={() => {
-                team.reload();
-                list.reload();
-              }}
-            >
-              Làm mới
-            </button>
-          </div>
-          {team.error ? (
-            <ErrorBox error={team.error} retry={team.reload} />
-          ) : team.loading ? (
-            <Loading />
-          ) : teamSummary?.employees.length ? (
-            <Table
-              headers={[
-                "Nhân viên",
-                "Hồ sơ nhận hôm nay",
-                "Đầu việc hoàn thành hôm nay",
-                "Tiến độ việc nhận hôm nay",
-              ]}
-            >
-              {teamSummary.employees.map((employee) => (
-                <tr key={employee.id}>
-                  <td>
-                    <a
-                      className="customer-link"
-                      href="#employee-task-list"
-                      onClick={() => {
-                        setAssignee(employee.id);
-                        setQ("");
-                        setStatus("");
-                        setDeadline("");
-                        setPage(1);
-                      }}
-                    >
-                      {employee.name}
-                    </a>
-                  </td>
-                  <td>
-                    {employee.accepted_cases > 0 ? (
-                      <button
-                        type="button"
-                        className="btn secondary small"
-                        aria-label={`Xem ${employee.accepted_cases} hồ sơ nhận hôm nay của ${employee.name}`}
-                        onClick={() =>
-                          setReceivedBy({
-                            id: employee.id,
-                            name: employee.name,
-                            day: teamSummary.today,
-                          })
-                        }
-                      >
-                        {number(employee.accepted_cases)}
-                      </button>
-                    ) : (
-                      0
-                    )}
-                  </td>
-                  <td>{number(employee.completed_today)}</td>
-                  <td>
-                    {employee.accepted_progress === null ? (
-                      "—"
-                    ) : (
-                      <AcceptedTaskProgress
-                        progress={employee.accepted_progress}
-                        done={employee.done_accepted_tasks}
-                        total={employee.accepted_tasks}
-                      />
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </Table>
-          ) : (
-            <Empty text="Chưa có nhân viên xử lý" hint="" />
-          )}
-        </section>
+        <TeamProgressPanel
+          onReload={list.reload}
+          onSelectEmployee={(id) => {
+            setAssignee(id);
+            setQ("");
+            setStatus("");
+            setDeadline("");
+            setPage(1);
+          }}
+        />
       )}
       <section
         className="panel"
@@ -2035,12 +2360,7 @@ function TasksPage() {
               setStatus(v);
               setPage(1);
             }}
-            options={statuses([
-              "WAITING",
-              "PROCESSING",
-              "COMPLETED",
-              "DECLINED",
-            ])}
+            options={taskStatuses}
           />
           {can("tasks.assign") && (
             <Select
@@ -2060,10 +2380,7 @@ function TasksPage() {
               setDeadline(v);
               setPage(1);
             }}
-            options={[
-              { value: "overdue", label: "Quá hạn" },
-              { value: "upcoming", label: "Sắp đến hạn" },
-            ]}
+            options={taskDeadlines}
           />
         </div>
         {list.error ? (
@@ -2204,12 +2521,6 @@ function TasksPage() {
           <Empty />
         )}
       </section>
-      {receivedBy && (
-        <ReceivedCasesDialog
-          employee={receivedBy}
-          onClose={() => setReceivedBy(null)}
-        />
-      )}
       {form && (
         <FormModal
           title={form.title}
@@ -2225,7 +2536,7 @@ function TasksPage() {
   );
 }
 function ReportsPage() {
-  const { can, branch } = useAuth();
+  const { can } = useAuth();
   const start = new Date();
   start.setUTCDate(1);
   const [from, setFrom] = useState(start.toISOString().slice(0, 10)),
@@ -2235,7 +2546,7 @@ function ReportsPage() {
     [service, setService] = useState(""),
     [owner, setOwner] = useState("");
   const catalog = useData("/catalog"),
-    url = params({ from, to, kind, service, owner, branch }),
+    url = params({ from, to, kind, service, owner }),
     data = useData(can("reports.read") ? "/reports?" + url : null);
   if (!can("reports.read"))
     return <ErrorBox error="Bạn không có quyền xem báo cáo tài chính." />;

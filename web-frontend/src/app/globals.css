@@ -101,6 +101,9 @@
   width: 100%;
   min-width: 0;
 }
+.intake-assignments[data-hide-assignees] .intake-assignment-row {
+  grid-template-columns: minmax(0, 1fr);
+}
 .intake-assignments > small {
   display: block;
   margin-top: 0.75rem;
@@ -436,27 +439,6 @@ label small {
   letter-spacing: 0.04em;
   font-weight: 600;
   margin-top: 4px;
-}
-.branch-picker {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin: 19px 8px 0;
-}
-.branch-picker button {
-  min-height: 36px;
-  padding: 5px 4px;
-  border: 1px solid var(--nav-hover);
-  border-radius: 7px;
-  background: var(--nav-hover);
-  color: var(--on-dark);
-  font-size: var(--text-label);
-  font-weight: 600;
-}
-.branch-picker button[aria-pressed="true"] {
-  border-color: var(--gold);
-  background: var(--gold);
-  color: var(--espresso);
 }
 .submission-calendar-heading {
   flex-wrap: wrap;
@@ -976,6 +958,9 @@ main {
   flex: 2;
   min-width: 210px;
 }
+.employee-case-actions {
+  flex-basis: 100%;
+}
 .search {
   display: flex;
   align-items: center;
@@ -1089,14 +1074,13 @@ th:last-child {
   min-height: 0;
   resize: vertical;
 }
-.case-payment-code {
-  min-width: 10rem;
-  width: 11rem;
+.case-time-slot {
+  min-width: 7rem;
 }
-.case-payment-code input {
+.case-time-slot select {
   width: 100%;
 }
-.employee-cases .case-table-services {
+:is(.employee-cases, .overview-cases) .case-table-services {
   min-width: 12rem;
   max-width: 18rem;
 }
@@ -1127,6 +1111,13 @@ th:last-child {
 }
 button.case-service-card {
   cursor: pointer;
+}
+.overview-cases .case-service-card {
+  width: 100%;
+  white-space: normal;
+}
+.overview-cases .case-service-card[aria-expanded="true"] {
+  border-color: var(--gold);
 }
 .case-service-card[data-accepted] {
   border-color: #b42318;

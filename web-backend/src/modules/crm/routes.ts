@@ -546,6 +546,11 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
       service: uuid.or(z.literal("")).default(""),
       kind: z.enum(["", "PERSONAL", "BUSINESS"]).default(""),
       deadline: z.enum(["", "overdue", "upcoming"]).default(""),
+      assignee: uuid.or(z.literal("")).default(""),
+      task_status: z
+        .enum(["", "WAITING", "PROCESSING", "COMPLETED", "DECLINED"])
+        .default(""),
+      task_deadline: z.enum(["", "overdue", "upcoming"]).default(""),
       from: date.or(z.literal("")).default(""),
       to: date.or(z.literal("")).default(""),
       stage: z.string().max(100).default(""),
@@ -575,8 +580,15 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
   const serviceResults =
     f.view === "service-results" &&
     ((req.auth.adminLevel === 0 && has(req, "tasks.read")) ||
-      (req.auth.adminLevel === 2 && has(req, "cases.write")));
+      (req.auth.scope === "ALL" && has(req, "cases.write")));
   const workList = browse || serviceResults;
+  const showIntakeUser = workList && req.auth.scope === "ALL";
+  const adminTaskView =
+    serviceResults && req.auth.scope === "ALL" && has(req, "tasks.read");
+  const employeeResults =
+    req.auth.adminLevel === 0 &&
+    has(req, "tasks.report") &&
+    has(req, "tasks.update");
   const visible =
     f.view === "mine"
       ? "c.created_by=$11"
@@ -590,7 +602,8 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
     SELECT 1 FROM case_types type WHERE type.id=c.type_id AND type.name ILIKE $1
   )`;
   const searchMatch = {
-    all: `c.code ILIKE $1 OR ${namesMatch}`,
+    all: `c.code ILIKE $1 OR ${namesMatch}${adminTaskView ? ` OR c.payment_code ILIKE $1
+      OR EXISTS (SELECT 1 FROM tasks t WHERE t.case_id=c.id AND t.title ILIKE $1)` : ""}`,
     names: namesMatch,
     customer_company: `$1='%%' OR ${customerCompanyMatch}`,
   }[f.search_by];
@@ -599,8 +612,18 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
   ))`;
   const where = `(${visible}) AND (${searchMatch}) AND ($2='' OR c.status=$2) AND ($3::uuid IS NULL OR c.owner_id=$3) AND ($4::uuid IS NULL OR c.type_id=$4) AND ${serviceMatch} AND ($6='' OR cu.kind=$6) AND ($7='' OR ($7='overdue' AND c.due_at<(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND c.status IN ('PREPARING','PROCESSING','WAITING')) OR ($7='upcoming' AND c.due_at BETWEEN (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date+3 AND c.status IN ('PREPARING','PROCESSING','WAITING'))) AND ($8::date IS NULL OR c.received_at>=$8) AND ($9::date IS NULL OR c.received_at<=$9) AND ($10='' OR c.stage ILIKE $10)`;
   // Always bind the actor parameter, including ALL scope.
-  const hideArchived = req.auth.adminLevel === 0 && f.status !== "ARCHIVED";
-  const safeWhere = `${where} AND $11::uuid IS NOT NULL AND ($12::text IS NULL OR c.branch=$12)${hideArchived ? " AND c.status<>'ARCHIVED'" : ""}`;
+  const hideArchived = f.status !== "ARCHIVED";
+  const filterTasks =
+    adminTaskView && (f.assignee || f.task_status || f.task_deadline);
+  if (filterTasks) params.push(f.assignee || null, f.task_status, f.task_deadline);
+  const taskMatch = filterTasks
+    ? ` AND EXISTS (SELECT 1 FROM tasks t WHERE t.case_id=c.id
+      AND ($13::uuid IS NULL OR t.assignee_id=$13) AND ($14='' OR t.status=$14)
+      AND ($15='' OR (t.status IN ('WAITING','PROCESSING') AND (
+        ($15='overdue' AND t.due_at<CURRENT_DATE) OR
+        ($15='upcoming' AND t.due_at BETWEEN CURRENT_DATE AND CURRENT_DATE+3)))))`
+    : "";
+  const safeWhere = `${where} AND $11::uuid IS NOT NULL AND ($12::text IS NULL OR c.branch=$12)${hideArchived ? " AND c.status<>'ARCHIVED'" : ""}${taskMatch}`;
   const dateOrNameOrder =
     p.sort === "deadline"
       ? "c.due_at ASC"
@@ -623,11 +646,12 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
        WHERE s.case_id=c.id AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.service_id=s.id)`
       : "";
   const workListFields = `c.id,c.code,c.payment_code,c.company_name,c.branch,c.received_at,c.due_at,
-      c.submission_due_at,c.status,c.stage,c.priority,c.quantity,c.stamp_type,
+      c.submission_due_at,c.status,c.stage,c.priority,c.quantity,c.stamp_type,c.time_slot,
       coalesce(c.created_by=$11,false) AS own_intake,
       ${createdByCoordinator} AS coordinator_intake,
       ${canEditEmployeeIntake(req)} AS can_archive,
       cu.phone AS customer_phone,cu.email AS customer_email,
+      ${req.auth.scope === "ALL" ? "c.employee_notes" : "NULL"} AS employee_notes,
       CASE WHEN ${req.auth.scope === "ALL"} OR ${employeeCreatedCase}
         THEN c.notes ELSE c.employee_notes END AS notes`;
   const workListServices = workList
@@ -638,12 +662,12 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
           'can_assign',(${has(req, "tasks.assign")} AND work.task_count=0
             AND s.status<>'COMPLETED' AND c.status IN ('PREPARING','PROCESSING','WAITING')),
           'selectable',(${has(req, "tasks.update") ? "TRUE" : "FALSE"} AND ${claimableService}),
-          'can_report',(${has(req, "tasks.report") && has(req, "tasks.update")} AND
+          'can_report',(${employeeResults} AND
             (coalesce(work.reportable,false) OR ${claimableService})),
-          'can_reopen',(${has(req, "tasks.report") && has(req, "tasks.update")} AND
+          'can_reopen',(${employeeResults} AND
             s.status<>'COMPLETED' AND (submission.case_id IS NULL OR submission.issue_id IS NOT NULL)
             AND coalesce(work.reopenable,false)),
-          'withdrawable_issue_ids',CASE WHEN ${req.auth.adminLevel === 0 && has(req, "tasks.report") && has(req, "tasks.update")}
+          'withdrawable_issue_ids',CASE WHEN ${employeeResults}
             THEN incidents.own_ids ELSE '{}'::uuid[] END,
           'accepted',coalesce(work.accepted,false),
           'status',CASE
@@ -680,6 +704,7 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
   const rows = await query(
     `SELECT ${workList ? workListFields : "c.*"}${workListServices},
       cu.name AS customer_name,cu.kind,ct.name AS type_name,u.name AS owner_name,
+      ${showIntakeUser ? "intake_user.name AS received_by_name," : ""}
       (SELECT string_agg(s.name,', ' ORDER BY s.name) FROM case_services s WHERE s.case_id=c.id AND ${browse ? claimableService : serviceResults || req.auth.scope === "ALL" ? "TRUE" : "EXISTS(SELECT 1 FROM tasks visible WHERE visible.service_id=s.id AND visible.assignee_id=$11)"}) AS services,
       (SELECT jsonb_build_object(
          'total_tasks', count(*) FILTER(WHERE is_task),
@@ -697,7 +722,8 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
      LEFT JOIN customers cu ON cu.id=c.customer_id
      LEFT JOIN case_types ct ON ct.id=c.type_id
      JOIN users u ON u.id=c.owner_id
-     WHERE ${safeWhere} ORDER BY ${order},c.id LIMIT $13 OFFSET $14`,
+     ${showIntakeUser ? "LEFT JOIN users intake_user ON intake_user.id=c.created_by" : ""}
+     WHERE ${safeWhere} ORDER BY ${order},c.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, p.limit, p.offset],
   );
   const total = await one(
@@ -1687,14 +1713,14 @@ crm.get("/cases/:id/intake", async (req, res) => {
   res.json(data);
 });
 
-async function updateEmployeeCaseText(
+async function updateCaseField(
   req: Request,
   id: string,
-  field: "notes" | "payment_code",
-  value: string,
-  previous: string,
+  field: "notes" | "payment_code" | "time_slot",
+  value: string | null,
+  previous: string | null,
 ) {
-  const managesCase = req.auth.adminLevel === 2 && has(req, "cases.write");
+  const managesCase = req.auth.scope === "ALL" && has(req, "cases.write");
   assert(
     managesCase || canEditEmployeeIntake(req),
     "Bạn không có quyền chỉnh sửa hồ sơ",
@@ -1702,7 +1728,7 @@ async function updateEmployeeCaseText(
   );
   await transaction(async (db) => {
     const dossier = await one(
-      `SELECT c.status,c.code,c.payment_code,c.notes,c.employee_notes,
+      `SELECT c.status,c.code,c.payment_code,c.notes,c.employee_notes,c.time_slot,
               (${employeeCreatedCase}) AS employee_created
        FROM cases c WHERE c.id=$1 FOR UPDATE OF c`,
       [id],
@@ -1723,7 +1749,9 @@ async function updateEmployeeCaseText(
         ? "employee_notes"
         : field;
     const current =
-      dossier[column] ?? (field === "payment_code" ? dossier.code : "");
+      field === "time_slot"
+        ? dossier.time_slot
+        : (dossier[column] ?? (field === "payment_code" ? dossier.code : ""));
     if (current === value) return;
     assert(
       current === previous,
@@ -1757,7 +1785,7 @@ crm.patch("/cases/:id/notes", async (req, res) => {
       previous_notes: z.string(),
     })
     .parse(req.body);
-  await updateEmployeeCaseText(req, id, "notes", notes, previous_notes);
+  await updateCaseField(req, id, "notes", notes, previous_notes);
   res.json({ notes });
 });
 
@@ -1769,7 +1797,7 @@ crm.patch("/cases/:id/payment-code", async (req, res) => {
       previous_payment_code: z.string(),
     })
     .parse(req.body);
-  await updateEmployeeCaseText(
+  await updateCaseField(
     req,
     id,
     "payment_code",
@@ -1777,6 +1805,16 @@ crm.patch("/cases/:id/payment-code", async (req, res) => {
     previous_payment_code,
   );
   res.json({ payment_code });
+});
+
+crm.patch("/cases/:id/time-slot", async (req, res) => {
+  const id = uuid.parse(req.params.id);
+  const slot = z.enum(["AM", "PM"]).nullable();
+  const { time_slot, previous_time_slot } = z
+    .strictObject({ time_slot: slot, previous_time_slot: slot })
+    .parse(req.body);
+  await updateCaseField(req, id, "time_slot", time_slot, previous_time_slot);
+  res.json({ time_slot });
 });
 
 crm.patch("/cases/:id", async (req, res) => {
@@ -1985,7 +2023,11 @@ async function recordCaseStatus(
   change: z.infer<typeof caseStatusChange>,
 ) {
   await query(
-    "UPDATE cases SET status=$1,close_reason=$2,returned_at=CASE WHEN $1='COMPLETED' THEN (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date ELSE NULL END,updated_at=now() WHERE id=$3",
+    `UPDATE cases SET status=$1,close_reason=$2,returned_at=CASE
+       WHEN $1='ARCHIVED' THEN returned_at
+       WHEN $1='COMPLETED' AND status='ARCHIVED' THEN coalesce(returned_at,(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
+       WHEN $1='COMPLETED' THEN (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+       ELSE NULL END,updated_at=now() WHERE id=$3`,
     [change.status, change.reason, dossier.id],
     db,
   );
@@ -2006,7 +2048,12 @@ async function recordCaseStatus(
 }
 
 crm.post("/cases/:id/archive", async (req, res) => {
-  assert(canEditEmployeeIntake(req), "Bạn không có quyền xóa hồ sơ", 403);
+  const managesCases = req.auth.scope === "ALL" && has(req, "cases.write");
+  assert(
+    managesCases || canEditEmployeeIntake(req),
+    "Bạn không có quyền xóa hồ sơ",
+    403,
+  );
   const id = uuid.parse(req.params.id);
   await transaction(async (db) => {
     const dossier = await one(
@@ -2015,19 +2062,25 @@ crm.post("/cases/:id/archive", async (req, res) => {
       db,
     );
     assert(dossier, "Không tìm thấy hồ sơ", 404);
-    const access = await one(
-      `SELECT (${scopeSQL(req, "c", 2)}
+    if (!managesCases) {
+      const access = await one(
+        `SELECT (${scopeSQL(req, "c", 2)}
         OR ($3::boolean AND ${availableWorkCases})
         OR (c.status='ARCHIVED' AND EXISTS (
           SELECT 1 FROM case_status_history h WHERE h.case_id=c.id
           AND h.new_status='ARCHIVED' AND h.actor_id=$2
         ))) AS visible FROM cases c WHERE c.id=$1 AND ${postedWorkVisible(2)}`,
-      [id, req.auth.id, has(req, "tasks.read")],
-      db,
-    );
-    assert(access?.visible, "Không tìm thấy hồ sơ", 404);
+        [id, req.auth.id, has(req, "tasks.read")],
+        db,
+      );
+      assert(access?.visible, "Không tìm thấy hồ sơ", 404);
+    }
     if (dossier.status === "ARCHIVED") return;
-    assert(openCaseStatuses.includes(dossier.status), "Hồ sơ đã đóng", 409);
+    assert(
+      managesCases || openCaseStatuses.includes(dossier.status),
+      "Hồ sơ đã đóng",
+      409,
+    );
     await recordCaseStatus(db, req, dossier, {
       status: "ARCHIVED",
       reason: "Chuyển vào lưu trữ từ danh sách hồ sơ",

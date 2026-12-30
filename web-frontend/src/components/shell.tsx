@@ -30,7 +30,6 @@ import {
   MessageCircleQuestion,
 } from "lucide-react";
 import { api, send } from "@/lib/api";
-import { branchOptions, defaultBranch, type Branch } from "@/lib/branches";
 import { ErrorBox, Loading } from "./ui";
 type User = {
   id: string;
@@ -45,7 +44,6 @@ const AuthContext = createContext<{
   user: User;
   can: (p: string) => boolean;
   demo: boolean;
-  branch: Branch | null;
 }>({
   user: {
     id: "",
@@ -58,7 +56,6 @@ const AuthContext = createContext<{
   },
   can: () => false,
   demo: false,
-  branch: null,
 });
 export const useAuth = () => useContext(AuthContext);
 const navigation = [
@@ -131,20 +128,12 @@ export function Shell({ children }: { children: ReactNode }) {
     ),
     [error, setError] = useState(""),
     [open, setOpen] = useState(false),
-    [branch, setBranch] = useState<Branch>(defaultBranch),
     [unread, setUnread] = useState(0);
   const pathname = usePathname(),
     router = useRouter();
   useEffect(() => {
     api("/auth/me")
-      .then((data) => {
-        const saved = sessionStorage.getItem(`kun-branch:${data.user.id}`);
-        setBranch(
-          branchOptions.find((option) => option.value === saved)?.value ??
-            defaultBranch,
-        );
-        setSession(data);
-      })
+      .then(setSession)
       .catch((e) => {
         if (e.status === 401) router.replace("/login");
         else setError(e.message);
@@ -192,17 +181,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const sectionLabel =
     active?.label ??
     (pathname.split("/")[1] === "cases" ? "Hồ sơ" : "Hệ thống");
-  const activeBranch = employee ? null : branch;
-  const chooseBranch = (next: Branch) => {
-    setOpen(false);
-    if (next === branch) return;
-    sessionStorage.setItem(`kun-branch:${session.user.id}`, next);
-    setBranch(next);
-    if (pathname.startsWith("/cases/")) router.push("/cases");
-    if (pathname.startsWith("/task-issues/")) router.push("/task-issues");
-  };
   return (
-    <AuthContext.Provider value={{ ...session, can, branch: activeBranch }}>
+    <AuthContext.Provider value={{ ...session, can }}>
       <div className="app-shell">
         <aside className={open ? "sidebar open" : "sidebar"}>
           <Link className="brand" href="/dashboard">
@@ -219,20 +199,6 @@ export function Shell({ children }: { children: ReactNode }) {
               KUN GLOBAL<small>QUẢN TRỊ NỘI BỘ</small>
             </span>
           </Link>
-          {activeBranch && (
-            <div className="branch-picker" role="group" aria-label="Chi nhánh">
-              {branchOptions.map(({ value, label }) => (
-                <button
-                  type="button"
-                  key={value}
-                  aria-pressed={value === activeBranch}
-                  onClick={() => chooseBranch(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
           <button
             className="mobile-close icon-btn"
             aria-label="Đóng menu"
@@ -345,7 +311,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             </div>
           </header>
-          <main key={activeBranch ?? "workspace"}>{children}</main>
+          <main>{children}</main>
           <footer>
             KUN GLOBAL <span>Hệ thống quản trị doanh nghiệp</span>
             <span>Asia/Ho_Chi_Minh · VND</span>

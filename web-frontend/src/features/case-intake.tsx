@@ -10,12 +10,7 @@ import {
 } from "@/components/ui";
 import { useData } from "@/hooks/use-data";
 import { labels, send, today } from "@/lib/api";
-import {
-  branchLabels,
-  branchOptions,
-  defaultBranch,
-  type Branch,
-} from "@/lib/branches";
+import { branchOptions, defaultBranch, type Branch } from "@/lib/branches";
 
 type Person = { id: string; name: string };
 type Catalog = {
@@ -24,8 +19,8 @@ type Catalog = {
 };
 type SelectedAssignments = Record<string, string>;
 export const caseStampOptions = [
-  { value: "NORMAL", label: "Thường" },
-  { value: "APOSTILLE", label: "APOSTILLE" },
+  { value: "NORMAL", label: "VÀNG" },
+  { value: "APOSTILLE", label: "APOSTILL" },
 ];
 const casePriorityOptions = ["HIGH", "FAST", "NORMAL", "LOW"].map((value) => ({
   value,
@@ -110,6 +105,7 @@ function AssignmentFields({
   setSelected,
   required,
   employeeIntake = false,
+  showAssignees = true,
   savedServices = [],
 }: {
   catalog?: Catalog;
@@ -117,6 +113,7 @@ function AssignmentFields({
   setSelected: Dispatch<SetStateAction<SelectedAssignments>>;
   required: boolean;
   employeeIntake?: boolean;
+  showAssignees?: boolean;
   savedServices?: SavedService[];
 }) {
   const standard = intakeServices(catalog, employeeIntake);
@@ -138,15 +135,20 @@ function AssignmentFields({
     : [];
   const selectedCount = Object.keys(selected).length;
   return (
-    <fieldset className="intake-assignments">
+    <fieldset
+      className="intake-assignments"
+      data-hide-assignees={!showAssignees || undefined}
+    >
       <legend>
         {employeeIntake ? "Dịch vụ cần làm" : "Công việc cần làm"}
       </legend>
       {services.length > 0 ? (
         <p>
-          {employeeIntake
-            ? "Tích dịch vụ cần làm và chọn nhân viên phụ trách."
-            : `${required ? "Chọn ít nhất một công việc." : "Chọn công việc nếu cần."} Bạn có thể phân công hoặc để nhân viên tự nhận.`}
+          {!showAssignees
+            ? "Tích các dịch vụ cần làm cho hồ sơ."
+            : employeeIntake
+              ? "Tích dịch vụ cần làm và chọn nhân viên phụ trách."
+              : `${required ? "Chọn ít nhất một công việc." : "Chọn công việc nếu cần."} Bạn có thể phân công hoặc để nhân viên tự nhận.`}
         </p>
       ) : (
         <p>
@@ -195,40 +197,42 @@ function AssignmentFields({
                 )}
               </span>
             </label>
-            <select
-              aria-label={"Nhân viên phụ trách " + service.name}
-              disabled={!checked || Boolean(locked)}
-              value={assignee}
-              onChange={(event) => {
-                const assignee = event.target.value;
-                setSelected((current) => ({
-                  ...current,
-                  [service.id]: assignee,
-                }));
-              }}
-            >
-              <option value="" disabled={Boolean(saved && !saved.releasable)}>
-                {locked && saved.assignee_name
-                  ? saved.assignee_name
-                  : employeeIntake && !saved
-                    ? "Chọn nhân viên phụ trách"
-                    : "Để nhân viên tự nhận"}
-              </option>
-              {selected[service.id] &&
-                !catalog?.assignees.some(
-                  (person) => person.id === selected[service.id],
-                ) && (
-                  <option value={selected[service.id]} disabled>
-                    {saved?.assignee_name ??
-                      "Nhân viên đã chọn không còn nhận việc"}
-                  </option>
-                )}
-              {catalog?.assignees.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {employee.name}
+            {showAssignees && (
+              <select
+                aria-label={"Nhân viên phụ trách " + service.name}
+                disabled={!checked || Boolean(locked)}
+                value={assignee}
+                onChange={(event) => {
+                  const assignee = event.target.value;
+                  setSelected((current) => ({
+                    ...current,
+                    [service.id]: assignee,
+                  }));
+                }}
+              >
+                <option value="" disabled={Boolean(saved && !saved.releasable)}>
+                  {locked && saved.assignee_name
+                    ? saved.assignee_name
+                    : employeeIntake && !saved
+                      ? "Chọn nhân viên phụ trách"
+                      : "Để nhân viên tự nhận"}
                 </option>
-              ))}
-            </select>
+                {selected[service.id] &&
+                  !catalog?.assignees.some(
+                    (person) => person.id === selected[service.id],
+                  ) && (
+                    <option value={selected[service.id]} disabled>
+                      {saved?.assignee_name ??
+                        "Nhân viên đã chọn không còn nhận việc"}
+                    </option>
+                  )}
+                {catalog?.assignees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         );
       })}
@@ -277,6 +281,20 @@ function intakeFields(
   receivedAt: string,
   dossier?: EditableCase,
 ): Field[] {
+  const submissionDate: Field = {
+    name: "submission_due_at",
+    label: "Ngày nộp dự kiến",
+    type: "localized-date",
+    required: false,
+    value: dossier?.submission_due_at,
+  };
+  const returnDate: Field = {
+    name: "due_at",
+    label: employeeIntake ? "Ngày trả dự kiến" : "Hạn hoàn thành",
+    type: "localized-date",
+    min: employeeIntake ? undefined : receivedAt,
+    value: dossier?.due_at ?? (employeeIntake ? undefined : receivedAt),
+  };
   return [
     {
       name: "customer_name",
@@ -300,16 +318,12 @@ function intakeFields(
         ? { id: existingCompanyValue(dossier), name: dossier.company_name }
         : undefined,
     },
-    ...(employeeIntake
-      ? [
-          {
-            name: "branch",
-            label: "Chi nhánh",
-            value: dossier?.branch ?? defaultBranch,
-            options: branchOptions,
-          },
-        ]
-      : []),
+    {
+      name: "branch",
+      label: "Chi nhánh",
+      value: dossier?.branch ?? defaultBranch,
+      options: branchOptions,
+    },
     {
       name: "customer_phone",
       label: "Điện thoại",
@@ -339,22 +353,10 @@ function intakeFields(
             type: "localized-date",
             value: receivedAt,
           },
+          submissionDate,
+          returnDate,
         ]
-      : []),
-    {
-      name: "due_at",
-      label: employeeIntake ? "Ngày trả dự kiến" : "Hạn hoàn thành",
-      type: "localized-date",
-      min: employeeIntake ? undefined : receivedAt,
-      value: dossier?.due_at ?? (employeeIntake ? undefined : receivedAt),
-    },
-    {
-      name: "submission_due_at",
-      label: "Ngày nộp dự kiến",
-      type: "localized-date",
-      required: false,
-      value: dossier?.submission_due_at,
-    },
+      : [returnDate, submissionDate]),
     ...(employeeIntake
       ? [
           {
@@ -410,18 +412,20 @@ export function CaseIntake({
   userId,
   requireAssignments,
   employeeIntake,
-  branch,
   onClose,
 }: {
   catalog?: Catalog;
   userId: string;
   requireAssignments: boolean;
   employeeIntake: boolean;
-  branch: Branch | null;
   onClose: () => void;
 }) {
   const [selected, setSelected] = useState<SelectedAssignments>({});
   const receivedAt = today();
+  const selfAssignee =
+    employeeIntake && catalog?.assignees.some(({ id }) => id === userId)
+      ? userId
+      : undefined;
   return (
     <FormModal
       title={employeeIntake ? "Tải hồ sơ lên" : "Tiếp nhận hồ sơ"}
@@ -444,13 +448,14 @@ export function CaseIntake({
         if (!typeName) throw new Error("Nhập loại hồ sơ.");
         if (dossierFields.due_at < received_at)
           throw new Error("Ngày trả dự kiến không được trước ngày tiếp nhận.");
-        const assignments = assignmentsFrom(selected);
+        const assignments = assignmentsFrom(selected).map((assignment) =>
+          selfAssignee ? { ...assignment, assignee_id: selfAssignee } : assignment,
+        );
         if (requireAssignments && !assignments.length)
           throw new Error("Chọn ít nhất một công việc cho hồ sơ.");
         const dossier = await send("/cases", {
           ...dossierFields,
           total_price: parseTotalPrice(total_price),
-          branch: employeeIntake ? dossierFields.branch : (branch ?? undefined),
           company_id: company_id || undefined,
           customer: {
             name: customerName,
@@ -470,13 +475,13 @@ export function CaseIntake({
       {employeeIntake && (
         <p>Sau khi tạo hồ sơ, tải giấy tờ lên trong mục Tài liệu.</p>
       )}
-      {!employeeIntake && branch && <p>Chi nhánh {branchLabels[branch]}</p>}
       <AssignmentFields
         catalog={catalog}
         selected={selected}
         setSelected={setSelected}
         required={requireAssignments}
         employeeIntake={employeeIntake}
+        showAssignees={!employeeIntake}
       />
     </FormModal>
   );

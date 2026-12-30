@@ -14,7 +14,6 @@ import {
 } from "@/components/ui";
 import { useData } from "@/hooks/use-data";
 import { day, params, send, today } from "@/lib/api";
-import { type Branch, branchLabels } from "@/lib/branches";
 
 type SubmissionOutcome = "SUBMITTED" | "FAILED";
 
@@ -37,7 +36,7 @@ const weekdays = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 
 const monthStart = (month: string) => new Date(`${month}-01T00:00:00Z`);
 
 export function SubmissionCalendarPage() {
-  const { can, branch, user } = useAuth();
+  const { can, user } = useAuth();
   const localToday = today();
   const [month, setMonth] = useState(() => localToday.slice(0, 7));
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -45,17 +44,14 @@ export function SubmissionCalendarPage() {
   const [saveError, setSaveError] = useState("");
   const calendar = useData<{
     month: string;
-    branch: Branch | null;
     items: Submission[];
   }>(
     can("cases.read")
-      ? "/cases/submission-calendar?" + params({ month, branch })
+      ? "/cases/submission-calendar?" + params({ month })
       : null,
   );
   const monthItems =
-    calendar.data?.month === month && calendar.data.branch === (branch ?? null)
-      ? calendar.data.items
-      : undefined;
+    calendar.data?.month === month ? calendar.data.items : undefined;
   const days = new Map<string, Submission[]>();
   for (const submission of monthItems ?? []) {
     const entries = days.get(submission.due_at) ?? [];
@@ -99,11 +95,7 @@ export function SubmissionCalendarPage() {
     <>
       <PageTitle
         title="Lịch nộp"
-        description={
-          branch
-            ? `Hạn nộp hồ sơ của chi nhánh ${branchLabels[branch]}.`
-            : "Hạn nộp hồ sơ theo ngày."
-        }
+        description="Hạn nộp hồ sơ theo ngày."
       />
       <section
         className="panel submission-calendar"

@@ -13,7 +13,7 @@ reports.get("/dashboard", permit("cases.read"), async (req, res) => {
   const branch = branchCode.optional().parse(req.query.branch) ?? null;
   const params = [req.auth.id, branch];
   const visible = `$1::uuid IS NOT NULL AND ($2::text IS NULL OR c.branch=$2)`;
-  const active = `${visible}${req.auth.adminLevel === 0 ? " AND c.status<>'ARCHIVED'" : ""}`;
+  const active = `${visible} AND c.status<>'ARCHIVED'`;
   const kpi = await one(
     `SELECT count(*)::int AS cases,count(*) FILTER(WHERE status IN ('PREPARING','PROCESSING','WAITING'))::int AS processing,count(*) FILTER(WHERE status IN ('PREPARING','PROCESSING','WAITING') AND due_at BETWEEN CURRENT_DATE AND CURRENT_DATE+3)::int AS upcoming,count(*) FILTER(WHERE status IN ('PREPARING','PROCESSING','WAITING') AND due_at<CURRENT_DATE)::int AS overdue FROM cases c WHERE ${scoped} AND ${active}`,
     params,

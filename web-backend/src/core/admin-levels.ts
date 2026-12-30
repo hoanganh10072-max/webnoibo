@@ -77,4 +77,5 @@ export async function validateAccountRoles(
       409,
     );
   }
+  return privileged.length > 0;
 }
