@@ -444,6 +444,9 @@ label small {
   flex-wrap: wrap;
   gap: 10px;
 }
+.submission-calendar-heading p {
+  margin: 3px 0 0;
+}
 .submission-calendar-nav {
   display: flex;
   align-items: center;
@@ -468,7 +471,7 @@ label small {
 }
 .submission-day,
 .submission-outside-day {
-  min-height: 67px;
+  min-height: 65px;
   background: var(--surface);
 }
 .submission-outside-day {
@@ -477,53 +480,72 @@ label small {
 .submission-day {
   min-width: 0;
   padding: 5px;
-  border: 0;
-  color: inherit;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.submission-day:hover {
-  background: var(--surface-soft);
-}
-.submission-day:focus-visible {
-  outline-offset: -3px;
+  display: grid;
+  align-content: start;
+  gap: 4px;
 }
 .submission-day-number {
   display: grid;
   place-items: center;
-  align-self: flex-start;
-  min-width: 23px;
-  height: 23px;
+  justify-self: start;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
   font-weight: 600;
   font-size: var(--text-label);
 }
-.submission-day[aria-current="date"] .submission-day-number {
-  border-radius: 50%;
+.submission-day-number:hover {
+  background: var(--hover);
+}
+.submission-day-number[aria-current="date"] {
   background: var(--gold);
   color: var(--espresso);
 }
-.submission-day-count {
-  padding: 2px 4px;
-  border-radius: 4px;
+.submission-people,
+.submission-unassigned-days {
+  list-style: none;
+  margin: 0;
+}
+.submission-people {
+  display: grid;
+  gap: 3px;
+  padding: 0;
+}
+.submission-person {
+  width: 100%;
+  min-width: 0;
+  min-height: 27px;
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
   background: var(--gold-soft);
-  line-height: 1.25;
-  font-size: 11px;
-  font-weight: 600;
   color: var(--accent-text);
-}
-.submission-day-count.no-submissions {
-  background: transparent;
-  color: var(--muted);
-  font-weight: 400;
-}
-.submission-day .submission-day-outcome {
-  max-width: 100%;
-  padding: 2px 4px;
+  font-size: var(--text-caption);
+  font-weight: 600;
   line-height: 1.25;
-  text-align: center;
-  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.submission-calendar[data-slot="PM"] .submission-person {
+  background: var(--success-soft);
+  border-color: var(--success-border);
+  color: var(--success);
+}
+.submission-calendar .submission-person:hover {
+  border-color: currentColor;
+}
+.submission-person:focus-visible {
+  outline-offset: -2px;
+}
+.submission-unassigned-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 23px 16px;
 }
 .submission-agenda {
   list-style: none;
@@ -568,21 +590,15 @@ label small {
   .submission-calendar-grid {
     margin-inline: 10px;
   }
-  .submission-day,
-  .submission-outside-day {
-    min-height: 57px;
-  }
   .submission-day {
-    padding-inline: 1px;
-    align-items: center;
+    padding-inline: 2px;
   }
   .submission-day-number {
-    align-self: center;
+    justify-self: center;
   }
-  .submission-day-count,
-  .submission-day .submission-day-outcome {
-    padding-inline: 1px;
-    font-size: 10px;
+  .submission-person {
+    padding-inline: 2px;
+    font-size: 11px;
     text-align: center;
   }
 }

@@ -33,6 +33,7 @@ import {
 import {
   ApiError,
   apiPath,
+  caseTimeSlots,
   send,
   vnd,
   day,
@@ -115,6 +116,13 @@ const caseServiceStatusLabels: Record<CaseServiceProgress["status"], string> = {
   INCOMPLETE: "Chưa hoàn thành",
   ISSUE: "Có sự cố",
 };
+function caseProgressStatus(status: string, services: CaseServiceProgress[]) {
+  return ["PREPARING", "PROCESSING", "WAITING"].includes(status) &&
+    services.length > 0 &&
+    services.every((service) => service.status === "COMPLETED")
+    ? "COMPLETED"
+    : status;
+}
 function CaseServiceStatus({ status }: { status: CaseServiceProgress["status"] }) {
   return (
     <span
@@ -242,7 +250,6 @@ function CaseServiceCard({
     </div>
   );
 }
-const caseTimeSlots = { AM: "Sáng", PM: "Chiều" } as const;
 const caseTimeSlotLabel = (slot: keyof typeof caseTimeSlots | null | undefined) =>
   slot ? caseTimeSlots[slot] : "—";
 const caseInlineFields = {
@@ -833,7 +840,9 @@ export function CasesPage({
                           c.customer_name || "—"
                         )}
                         <small className="stage-name">{c.code}</small>
-                        {managedCases && <Badge value={c.status} />}
+                        {managedCases && (
+                          <Badge value={caseProgressStatus(c.status, services)} />
+                        )}
                       </td>
                       {employeeCaseList && (
                         <td className="case-nowrap">
@@ -1440,7 +1449,7 @@ function CaseRow({
         {showTimeSlot && <td>{caseTimeSlotLabel(c.time_slot)}</td>}
         {financial && <td className="money">{vnd(c.fee)}</td>}
         <td>
-          <Badge value={c.status} />
+          <Badge value={caseProgressStatus(c.status, overviewServices)} />
         </td>
         <td>
           <div className="row-actions">

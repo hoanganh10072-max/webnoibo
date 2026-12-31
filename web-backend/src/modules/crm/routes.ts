@@ -1498,6 +1498,8 @@ crm.get(
         branch: branchCode.optional(),
       })
       .parse(req.query);
+    const visibleCases = `($2::text IS NULL OR c.branch=$2) AND $3::uuid IS NOT NULL AND ${scopeSQL(req, "c", 3)}`;
+    const calendarParams = [`${month}-01`, branch ?? null, req.auth.id];
     const items = await query(
       `WITH calendar_dates AS (
        SELECT id AS case_id,coalesce(submission_due_at,due_at) AS due_at FROM cases
@@ -1507,7 +1509,8 @@ crm.get(
        SELECT case_id,scheduled_for FROM case_submission_results
        WHERE scheduled_for >= $1::date AND scheduled_for < ($1::date + interval '1 month')
      )
-     SELECT c.id,c.code,plan.due_at,c.status,cu.name AS customer_name,c.company_name,ct.name AS type_name,u.name AS owner_name,
+     SELECT c.id,c.code,plan.due_at,c.status,c.time_slot,cu.name AS customer_name,c.company_name,ct.name AS type_name,u.name AS owner_name,
+       submitter.id AS submission_owner_id,submitter.name AS submission_owner_name,
        CASE WHEN result.issue_id IS NOT NULL THEN 'FAILED'
             WHEN result.case_id IS NOT NULL THEN 'SUBMITTED' END AS submission_result,
        result.issue_id AS submission_issue_id,issue.description AS submission_reason,result.rescheduled_for
@@ -1518,17 +1521,38 @@ crm.get(
        AND ($5::boolean OR issue.author_id=$3)
      LEFT JOIN customers cu ON cu.id=c.customer_id LEFT JOIN case_types ct ON ct.id=c.type_id
      JOIN users u ON u.id=c.owner_id
-     WHERE ($2::text IS NULL OR c.branch=$2) AND $3::uuid IS NOT NULL AND ${scopeSQL(req, "c", 3)}
+     LEFT JOIN LATERAL (
+       SELECT coalesce(t.assignee_id,s.owner_id) AS user_id
+       FROM case_services s LEFT JOIN tasks t ON t.service_id=s.id
+       WHERE s.case_id=c.id AND s.name='Nộp hồ sơ'
+         AND t.status IS DISTINCT FROM 'DECLINED' AND coalesce(t.assignee_id,s.owner_id) IS NOT NULL
+       ORDER BY (t.id IS NOT NULL) DESC,t.updated_at DESC NULLS LAST,s.created_at DESC,s.id,t.id
+       LIMIT 1
+     ) submission_assignment ON true
+     JOIN users submitter ON submitter.id=coalesce(submission_assignment.user_id,c.owner_id)
+     WHERE ${visibleCases}
      ORDER BY plan.due_at,c.code,c.id`,
       [
-        `${month}-01`,
-        branch ?? null,
-        req.auth.id,
+        ...calendarParams,
         has(req, "task_reports.read"),
         req.auth.adminLevel > 0,
       ],
     );
-    res.json({ month, branch: branch ?? null, items });
+    const next = items.length
+      ? null
+      : await one<{ next_scheduled_for: string | null }>(
+          `SELECT min(coalesce(c.submission_due_at,c.due_at)) AS next_scheduled_for
+           FROM cases c
+           WHERE coalesce(c.submission_due_at,c.due_at) >= ($1::date + interval '1 month')
+             AND c.status NOT IN ('CANCELLED','ARCHIVED') AND ${visibleCases}`,
+          calendarParams,
+        );
+    res.json({
+      month,
+      branch: branch ?? null,
+      items,
+      next_scheduled_for: next?.next_scheduled_for ?? null,
+    });
   },
 );
 crm.post("/cases/:id/submission-result", async (req, res) => {

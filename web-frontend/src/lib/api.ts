@@ -45,6 +45,7 @@ export const vnd = (v: string | number | undefined) =>
     maximumFractionDigits: 0,
   }).format(BigInt(v || 0));
 export const number = (v: number) => new Intl.NumberFormat("vi-VN").format(v);
+export const caseTimeSlots = { AM: "Sáng", PM: "Chiều" } as const;
 export const day = (v: string | undefined | null) =>
   v
     ? new Intl.DateTimeFormat("vi-VN", {

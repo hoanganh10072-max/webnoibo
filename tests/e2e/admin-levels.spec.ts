@@ -302,6 +302,71 @@ test("administrators see dossier status and Admin cấp 2 uses the same case tab
     await root.close();
   }
 });
+test("admin case badges follow service completion in Overview and Work", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await page.getByLabel("Tài khoản", { exact: true }).fill("admin2@kun.demo");
+  await page
+    .getByLabel("Mật khẩu", { exact: true })
+    .fill(access.passwords?.["admin2@kun.demo"] || access.password);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await page.waitForURL("**/dashboard");
+
+  const rows = [
+    { code: "HS-XONG", status: "PROCESSING", services: ["COMPLETED"] },
+    {
+      code: "HS-DANG-LAM",
+      status: "PROCESSING",
+      services: ["COMPLETED", "INCOMPLETE"],
+    },
+    {
+      code: "HS-CO-SU-CO",
+      status: "PROCESSING",
+      services: ["COMPLETED", "ISSUE"],
+    },
+    { code: "HS-LUU-TRU", status: "ARCHIVED", services: ["COMPLETED"] },
+    { code: "HS-KHONG-DICH-VU", status: "PROCESSING", services: [] },
+  ];
+  await page.route("**/api/cases?**", (route) =>
+    route.fulfill({
+      json: {
+        page: 1,
+        total: rows.length,
+        items: rows.map(({ code, status, services }) => ({
+          id: code,
+          code,
+          customer_name: `Khách ${code}`,
+          priority: "NORMAL",
+          fee: "0",
+          status,
+          service_progress: services.map((serviceStatus, index) => ({
+            id: `${code}-${index}`,
+            name: index ? "Công chứng" : "Hợp pháp hóa lãnh sự",
+            status: serviceStatus,
+          })),
+        })),
+      },
+    }),
+  );
+
+  for (const path of ["/dashboard", "/tasks"]) {
+    await page.goto(path);
+    const badge = (code: string) =>
+      page.getByRole("row").filter({ hasText: code }).locator(".badge");
+    await expect(
+      badge("HS-XONG").filter({ hasText: /^Hoàn thành$/ }),
+    ).toBeVisible();
+    for (const code of ["HS-DANG-LAM", "HS-CO-SU-CO", "HS-KHONG-DICH-VU"]) {
+      await expect(
+        badge(code).filter({ hasText: /^Đang xử lý$/ }),
+      ).toBeVisible();
+    }
+    await expect(
+      badge("HS-LUU-TRU").filter({ hasText: /^Đã lưu trữ$/ }),
+    ).toBeVisible();
+  }
+});
 test("coordinator selects jobs and assigns a different employee to each during intake", async ({
   page,
 }) => {

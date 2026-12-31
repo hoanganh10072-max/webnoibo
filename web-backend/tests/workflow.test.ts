@@ -1761,6 +1761,9 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       );
       assert.equal(newPlan.length, 1);
       assert.equal(newPlan[0].due_at, dates.next);
+      assert.equal(newPlan[0].submission_owner_id, employeeId);
+      assert.equal(newPlan[0].submission_owner_name, "Worker");
+      assert.equal(newPlan[0].owner_name, "Coordinator");
       assert.equal(newPlan[0].submission_result, null);
       assert.equal(newPlan[0].submission_reason, null);
       const otherBranch = await calendar(dates.next, "HCM");
@@ -1768,6 +1771,90 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       assert(
         !otherBranch.body.items.some((item: any) => item.id === failed.body.id),
       );
+    },
+  );
+  await t.test(
+    "admin calendar follows an employee's planned submission date and time slot",
+    async () => {
+      const typeName = "Hồ sơ có lịch nộp";
+      const created = await receiveCase(employee, {
+        customer: { name: "Khách hẹn lịch nộp" },
+        type_name: typeName,
+        owner_id: employeeId,
+        branch: "HN",
+        received_at: "2096-12-30",
+        submission_due_at: "2097-01-02",
+        due_at: "2097-02-20",
+      });
+      const { id } = created.body;
+      const calendar = async (
+        month: string,
+        actor = coordinator,
+        branch?: string,
+      ) => {
+        const response = await actor.agent
+          .get("/api/cases/submission-calendar")
+          .query(branch ? { month, branch } : { month });
+        ok(response);
+        return response.body;
+      };
+      const december = await calendar("2096-12");
+      assert.deepEqual(december.items, []);
+      assert.equal(december.next_scheduled_for, "2097-01-02");
+      assert.equal(
+        (await calendar("2096-12", coordinator, "HCM")).next_scheduled_for,
+        null,
+      );
+      assert.equal(
+        (await calendar("2096-12", coworker)).next_scheduled_for,
+        null,
+      );
+      assert.deepEqual(
+        (await calendar("2097-01")).items.map((item: any) => [
+          item.id,
+          item.due_at,
+          item.time_slot,
+        ]),
+        [[id, "2097-01-02", null]],
+      );
+      const setSlot = (
+        time_slot: "AM" | "PM",
+        previous_time_slot: "AM" | null,
+      ) =>
+        write(employee, "patch", `/cases/${id}/time-slot`, {
+          time_slot,
+          previous_time_slot,
+        });
+      ok(await setSlot("AM", null));
+      const [morning] = (await calendar("2097-01")).items;
+      assert.equal(morning.time_slot, "AM");
+      assert.equal(morning.submission_owner_id, employeeId);
+      assert.equal(morning.submission_owner_name, "Worker");
+
+      ok(
+        await write(employee, "patch", `/cases/${id}`, {
+          type_name: typeName,
+          priority: "NORMAL",
+          submission_due_at: "2097-02-03",
+          due_at: "2097-02-20",
+        }),
+      );
+      const january = await calendar("2097-01");
+      assert.deepEqual(january.items, []);
+      assert.equal(january.next_scheduled_for, "2097-02-03");
+      ok(await setSlot("PM", "AM"));
+      assert.deepEqual(
+        (await calendar("2097-02")).items.map((item: any) => [
+          item.id,
+          item.due_at,
+          item.time_slot,
+        ]),
+        [[id, "2097-02-03", "PM"]],
+      );
+
+      ok(await write(employee, "post", `/cases/${id}/archive`, {}));
+      assert.equal((await calendar("2097-01")).next_scheduled_for, null);
+      assert.deepEqual((await calendar("2097-02")).items, []);
     },
   );
   await t.test(

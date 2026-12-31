@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuth } from "@/components/shell";
@@ -13,45 +13,124 @@ import {
   PageTitle,
 } from "@/components/ui";
 import { useData } from "@/hooks/use-data";
-import { day, params, send, today } from "@/lib/api";
+import { caseTimeSlots, day, params, send, today } from "@/lib/api";
 
 type SubmissionOutcome = "SUBMITTED" | "FAILED";
+type SubmissionSlot = keyof typeof caseTimeSlots | null;
 
 type Submission = {
   id: string;
   code: string;
   due_at: string;
+  time_slot: SubmissionSlot;
   status: string;
   customer_name: string | null;
   company_name: string | null;
   type_name: string | null;
   owner_name: string;
+  submission_owner_id: string;
+  submission_owner_name: string;
   submission_result: SubmissionOutcome | null;
   submission_issue_id: string | null;
   submission_reason: string | null;
   rescheduled_for: string | null;
 };
 
+type AgendaSelection = {
+  date: string;
+  slot?: SubmissionSlot;
+  person?: { id: string; name: string };
+};
+
 const weekdays = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"];
 const monthStart = (month: string) => new Date(`${month}-01T00:00:00Z`);
+const slots = ["AM", "PM"] as const;
+const slotLabel = (slot: SubmissionSlot) =>
+  slot ? caseTimeSlots[slot] : "Chưa xếp buổi";
+function SubmissionDay({
+  date,
+  slot,
+  entries,
+  localToday,
+  openAgenda,
+}: {
+  date: string;
+  slot: keyof typeof caseTimeSlots;
+  entries: Submission[];
+  localToday: string;
+  openAgenda: (selection: AgendaSelection) => void;
+}) {
+  const people = new Map<string, string>();
+  for (const entry of entries) {
+    people.set(entry.submission_owner_id, entry.submission_owner_name);
+  }
+  const orderedPeople = [...people].sort(([, a], [, b]) =>
+    a.localeCompare(b, "vi"),
+  );
+  const dateLabel = day(date);
+  const label = caseTimeSlots[slot];
+  return (
+    <div className="submission-day">
+      <button
+        type="button"
+        className="submission-day-number"
+        aria-haspopup="dialog"
+        aria-current={date === localToday ? "date" : undefined}
+        aria-label={`${dateLabel}, ${label}`}
+        onClick={() => openAgenda({ date, slot })}
+      >
+        {Number(date.slice(-2))}
+      </button>
+      {orderedPeople.length > 0 && (
+        <ul className="submission-people">
+          {orderedPeople.map(([id, name]) => (
+            <li key={id}>
+              <button
+                type="button"
+                className="submission-person"
+                aria-haspopup="dialog"
+                aria-label={`${name}, ${dateLabel}, ${label}`}
+                onClick={() => openAgenda({ date, slot, person: { id, name } })}
+              >
+                {name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export function SubmissionCalendarPage() {
   const { can, user } = useAuth();
+  const canRead = can("cases.read");
   const localToday = today();
   const [month, setMonth] = useState(() => localToday.slice(0, 7));
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [selected, setSelected] = useState<AgendaSelection | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const calendar = useData<{
     month: string;
     items: Submission[];
-  }>(
-    can("cases.read")
-      ? "/cases/submission-calendar?" + params({ month })
-      : null,
-  );
-  const monthItems =
-    calendar.data?.month === month ? calendar.data.items : undefined;
+    next_scheduled_for: string | null;
+  }>(canRead ? "/cases/submission-calendar?" + params({ month }) : null);
+  const refreshCalendar = calendar.refresh;
+  useEffect(() => {
+    if (!canRead) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") refreshCalendar();
+    };
+    const timer = window.setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [canRead, refreshCalendar]);
+  const monthData = calendar.data?.month === month ? calendar.data : null;
+  const monthItems = monthData?.items;
+  const nextScheduledFor = monthData?.next_scheduled_for;
   const days = new Map<string, Submission[]>();
   for (const submission of monthItems ?? []) {
     const entries = days.get(submission.due_at) ?? [];
@@ -64,7 +143,21 @@ export function SubmissionCalendarPage() {
   const dayCount = last.getUTCDate();
   const offset = (start.getUTCDay() + 6) % 7;
   const cellCount = Math.ceil((dayCount + offset) / 7) * 7;
-  const selectedSubmissions = selectedDay ? (days.get(selectedDay) ?? []) : [];
+  const selectedDay = selected?.date;
+  const selectedSlot = selected?.slot;
+  const selectedPerson = selected?.person;
+  const selectedSubmissions = (
+    selectedDay ? (days.get(selectedDay) ?? []) : []
+  ).filter(
+    (entry) =>
+      (selectedSlot === undefined ||
+        (entry.time_slot ?? null) === selectedSlot) &&
+      (!selectedPerson || entry.submission_owner_id === selectedPerson.id),
+  );
+  const unassignedDays = Array.from(days, ([date, entries]) => ({
+    date,
+    count: entries.filter((entry) => entry.time_slot == null).length,
+  })).filter(({ count }) => count > 0);
   const canRecord = user.adminLevel > 0 && can("cases.write");
   const showIssue = user.adminLevel > 0 && can("task_reports.read");
   const confirmSubmitted = async (entry: Submission) => {
@@ -87,154 +180,158 @@ export function SubmissionCalendarPage() {
     next.setUTCMonth(next.getUTCMonth() + direction);
     setMonth(next.toISOString().slice(0, 7));
   };
+  const openAgenda = (selection: AgendaSelection) => {
+    setSelected(selection);
+    calendar.reload();
+  };
 
-  if (!can("cases.read"))
+  if (!canRead)
     return <ErrorBox error="Bạn không có quyền xem lịch nộp hồ sơ." />;
 
   return (
     <>
       <PageTitle
         title="Lịch nộp"
-        description="Hạn nộp hồ sơ theo ngày."
+        description="Theo dõi ngày nộp dự kiến của hồ sơ."
       />
-      <section
-        className="panel submission-calendar"
-        aria-labelledby="submission-month"
-      >
-        <div className="panel-head submission-calendar-heading">
-          <h2 id="submission-month" aria-live="polite">
-            Tháng {Number(month.slice(5))}/{month.slice(0, 4)}
-          </h2>
-          <div
-            className="submission-calendar-nav"
-            role="group"
-            aria-label="Chuyển tháng"
-          >
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Tháng trước"
-              disabled={month === "0001-01"}
-              onClick={() => changeMonth(-1)}
-            >
-              <ChevronLeft size={19} />
-            </button>
+      {calendar.error && (
+        <ErrorBox error={calendar.error} retry={calendar.reload} />
+      )}
+      {!calendar.error && monthItems?.length === 0 && (
+        <Empty text="Tháng này không có lịch nộp" hint="">
+          {nextScheduledFor && (
             <button
               type="button"
               className="btn secondary small"
-              onClick={() => setMonth(localToday.slice(0, 7))}
+              onClick={() => {
+                setMonth(nextScheduledFor.slice(0, 7));
+                openAgenda({ date: nextScheduledFor });
+              }}
             >
-              Hôm nay
+              Xem lịch nộp ngày {day(nextScheduledFor)}
             </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Tháng sau"
-              disabled={month === "9999-12"}
-              onClick={() => changeMonth(1)}
+          )}
+        </Empty>
+      )}
+      {slots.map((slot) => (
+        <section
+          className="panel submission-calendar"
+          data-slot={slot}
+          aria-labelledby={`submission-month-${slot}`}
+          key={slot}
+        >
+          <div className="panel-head submission-calendar-heading">
+            <div>
+              <h2 id={`submission-month-${slot}`}>{caseTimeSlots[slot]}</h2>
+              <p aria-live={slot === "AM" ? "polite" : undefined}>
+                Tháng {Number(month.slice(5))}/{month.slice(0, 4)}
+              </p>
+            </div>
+            <div
+              className="submission-calendar-nav"
+              role="group"
+              aria-label="Chuyển tháng"
             >
-              <ChevronRight size={19} />
-            </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Tháng trước"
+                disabled={month === "0001-01"}
+                onClick={() => changeMonth(-1)}
+              >
+                <ChevronLeft size={19} />
+              </button>
+              <button
+                type="button"
+                className="btn secondary small"
+                onClick={() => setMonth(localToday.slice(0, 7))}
+              >
+                Hôm nay
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Tháng sau"
+                disabled={month === "9999-12"}
+                onClick={() => changeMonth(1)}
+              >
+                <ChevronRight size={19} />
+              </button>
+            </div>
           </div>
-        </div>
-        {calendar.error ? (
-          <ErrorBox error={calendar.error} retry={calendar.reload} />
-        ) : (
-          <div
-            className="submission-calendar-grid"
-            aria-busy={calendar.loading || !monthItems}
-          >
-            {weekdays.map((name) => (
-              <div className="submission-weekday" key={name}>
-                {name}
+          {!calendar.error &&
+            (monthItems ? (
+              <div
+                className="submission-calendar-grid"
+                aria-busy={calendar.loading}
+              >
+                {weekdays.map((name) => (
+                  <div className="submission-weekday" key={name}>
+                    {name}
+                  </div>
+                ))}
+                {Array.from({ length: cellCount }, (_, index) => {
+                  const date = index - offset + 1;
+                  if (date < 1 || date > dayCount) {
+                    return (
+                      <div
+                        className="submission-outside-day"
+                        aria-hidden="true"
+                        key={index}
+                      />
+                    );
+                  }
+                  const dateKey = `${month}-${String(date).padStart(2, "0")}`;
+                  return (
+                    <SubmissionDay
+                      key={dateKey}
+                      date={dateKey}
+                      slot={slot}
+                      entries={(days.get(dateKey) ?? []).filter(
+                        (entry) => entry.time_slot === slot,
+                      )}
+                      localToday={localToday}
+                      openAgenda={openAgenda}
+                    />
+                  );
+                })}
               </div>
+            ) : (
+              <Loading />
             ))}
-            {Array.from({ length: cellCount }, (_, index) => {
-              const date = index - offset + 1;
-              if (date < 1 || date > dayCount)
-                return (
-                  <div
-                    className="submission-outside-day"
-                    aria-hidden="true"
-                    key={index}
-                  />
-                );
-              const dateKey = `${month}-${String(date).padStart(2, "0")}`;
-              const entries = days.get(dateKey) ?? [];
-              const submitted = entries.filter(
-                (entry) => entry.submission_result === "SUBMITTED",
-              ).length;
-              const failed = entries.filter(
-                (entry) => entry.submission_result === "FAILED",
-              ).length;
-              const unreported = entries.length - submitted - failed;
-              const outcomes =
-                dateKey < localToday
-                  ? [
-                      {
-                        count: submitted,
-                        text: "đã nộp",
-                        style: "badge-completed",
-                      },
-                      {
-                        count: failed,
-                        text: "chưa nộp được",
-                        style: "badge-high",
-                      },
-                      {
-                        count: unreported,
-                      text: "chưa có kết quả",
-                        style: "badge-waiting",
-                      },
-                    ].filter(({ count }) => count > 0)
-                  : [];
-              const dateLabel = monthItems
-                ? [
-                    day(dateKey),
-                    `${entries.length} hồ sơ`,
-                    ...outcomes.map(({ count, text }) => `${count} ${text}`),
-                  ].join(", ")
-                : day(dateKey);
-              return (
+        </section>
+      ))}
+      {unassignedDays.length > 0 && !calendar.error && (
+        <section className="panel" aria-labelledby="submission-unassigned">
+          <div className="panel-head">
+            <h2 id="submission-unassigned">Chưa xếp buổi</h2>
+          </div>
+          <ul className="submission-unassigned-days">
+            {unassignedDays.map(({ date, count }) => (
+              <li key={date}>
                 <button
                   type="button"
-                  className="submission-day"
-                  key={dateKey}
-                  aria-haspopup="dialog"
-                  aria-current={dateKey === localToday ? "date" : undefined}
-                  aria-label={dateLabel}
-                  onClick={() => {
-                    setSelectedDay(dateKey);
-                    calendar.reload();
-                  }}
+                  className="btn secondary small"
+                  onClick={() => openAgenda({ date, slot: null })}
                 >
-                  <span className="submission-day-number">{date}</span>
-                  {monthItems && (
-                    <span
-                      className={`submission-day-count ${entries.length === 0 ? "no-submissions" : ""}`}
-                    >
-                      {entries.length} hồ sơ
-                    </span>
-                  )}
-                  {outcomes.map(({ text, count, style }) => (
-                    <span
-                      className={`badge submission-day-outcome ${style}`}
-                      key={text}
-                    >
-                      {count} {text}
-                    </span>
-                  ))}
+                  {day(date)} · {count} hồ sơ
                 </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {selectedDay && (
         <Modal
-          title={`Hồ sơ nộp ngày ${day(selectedDay)}`}
+          title={[
+            selectedPerson?.name,
+            selectedSlot === undefined ? null : slotLabel(selectedSlot),
+            `Hồ sơ nộp ngày ${day(selectedDay)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           onClose={() => {
-            setSelectedDay(null);
+            setSelected(null);
             setSaveError("");
           }}
         >
@@ -251,14 +348,26 @@ export function SubmissionCalendarPage() {
                     {entry.code}
                   </Link>
                   <dl className="submission-details">
+                    {selectedSlot === undefined && (
+                      <div>
+                        <dt>Buổi</dt>
+                        <dd>{slotLabel(entry.time_slot ?? null)}</dd>
+                      </div>
+                    )}
                     <div>
                       <dt>Khách hàng</dt>
                       <dd>{entry.customer_name || "—"}</dd>
                     </div>
                     <div>
-                      <dt>Người phụ trách</dt>
-                      <dd>{entry.owner_name}</dd>
+                      <dt>Người đi nộp</dt>
+                      <dd>{entry.submission_owner_name}</dd>
                     </div>
+                    {entry.owner_name !== entry.submission_owner_name && (
+                      <div>
+                        <dt>Người phụ trách</dt>
+                        <dd>{entry.owner_name}</dd>
+                      </div>
+                    )}
                     {entry.company_name &&
                       entry.company_name !== entry.customer_name && (
                         <div>
@@ -332,7 +441,16 @@ export function SubmissionCalendarPage() {
               ))}
             </ul>
           ) : (
-            <Empty text="Không có hồ sơ đến hạn trong ngày này" hint="" />
+            <Empty
+              text={
+                selectedPerson
+                  ? "Nhân viên này không có hồ sơ trong buổi đã chọn"
+                  : selectedSlot === undefined
+                    ? "Không có hồ sơ đến hạn trong ngày này"
+                    : "Không có hồ sơ trong khung này"
+              }
+              hint=""
+            />
           )}
         </Modal>
       )}
