@@ -602,9 +602,9 @@ test("employee creates a dossier with notes and uploads a document", async ({
     page.getByRole("group", { name: "Danh sách hồ sơ", exact: true }),
   ).toHaveCount(0);
   for (const [code, label, badgeColor, rowColor] of [
-    ["HS-TEST-URGENT", "Gấp", "rgb(180, 35, 24)", "rgb(251, 224, 221)"],
-    ["HS-TEST-FAST", "Nhanh", "rgb(242, 184, 37)", "rgb(255, 235, 186)"],
-    ["HS-TEST-NORMAL", "Thường", "rgb(23, 114, 69)", "rgb(221, 240, 225)"],
+    ["HS-TEST-URGENT", "Gấp", "rgb(180, 35, 24)", "rgb(255, 244, 241)"],
+    ["HS-TEST-FAST", "Nhanh", "rgb(242, 184, 37)", "rgb(255, 248, 231)"],
+    ["HS-TEST-NORMAL", "Thường", "rgb(23, 114, 69)", "rgb(242, 249, 244)"],
   ]) {
     const row = page.getByRole("row").filter({ hasText: code });
     await expect(row).toHaveCSS("background-color", rowColor);

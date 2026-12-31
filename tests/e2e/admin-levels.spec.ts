@@ -30,7 +30,7 @@ test("coordinator adds a company from the company tab", async ({ page }) => {
     created = true;
     return route.fulfill({ status: 201, json: company });
   });
-  await page.route(`**/api/customers/${company.id}?**`, (route) =>
+  await page.route(`**/api/customers/${company.id}`, (route) =>
     route.fulfill({
       json: { ...company, cases: [], contacts: [], members: [] },
     }),
