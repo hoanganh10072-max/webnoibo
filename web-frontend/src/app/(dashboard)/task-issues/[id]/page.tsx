@@ -1,4 +1,4 @@
-import { TaskIssuePage } from "@/features/task-issues";
+import { redirect } from "next/navigation";
 
 export default async function Page({
   params,
@@ -6,5 +6,5 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <TaskIssuePage id={id} />;
+  redirect("/submission-calendar/reports/" + encodeURIComponent(id));
 }

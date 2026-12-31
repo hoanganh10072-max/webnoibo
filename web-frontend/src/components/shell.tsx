@@ -27,7 +27,6 @@ import {
   ShieldCheck,
   PanelLeftClose,
   ClipboardList,
-  MessageCircleQuestion,
 } from "lucide-react";
 import { api, send } from "@/lib/api";
 import { ErrorBox, Loading } from "./ui";
@@ -96,14 +95,6 @@ const navigation = [
     employeeOnly: true,
   },
   {
-    path: "/task-issues",
-    label: "Trục trặc công việc",
-    employeeLabel: "Việc sự cố",
-    icon: MessageCircleQuestion,
-    permission: "task_reports.read",
-    employee: true,
-  },
-  {
     path: "/employees",
     label: "Quản lý tài khoản nhân viên",
     icon: ContactRound,
@@ -168,15 +159,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const can = (p: string) => session.user.permissions.includes(p);
   const showSettings = session.user.adminLevel === 1 && can("admin.manage");
   const showAudit = can("audit.read");
-  const menu = navigation
-    .filter(
-      (n) =>
-        (!employee || n.employee) &&
-        (employee || !n.employeeOnly) &&
-        (can(n.permission) ||
-          (employee && n.path === "/dashboard" && can("tasks.read"))),
-    )
-    .map((n) => ({ ...n, label: (employee && n.employeeLabel) || n.label }));
+  const menu = navigation.filter(
+    (n) =>
+      (!employee || n.employee) &&
+      (employee || !n.employeeOnly) &&
+      (can(n.permission) ||
+        (employee && n.path === "/dashboard" && can("tasks.read"))),
+  );
   const active = menu.find((n) => pathname.startsWith(n.path));
   const sectionLabel =
     active?.label ??

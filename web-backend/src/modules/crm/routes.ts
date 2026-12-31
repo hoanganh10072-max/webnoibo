@@ -28,10 +28,6 @@ import { branchCode, customerBranchSQL } from "../../core/branches.js";
 import { assignableEmployeeSQL } from "../../core/workflow-permissions.js";
 import { createTask } from "../operations/create-task.js";
 import { recordTaskReport } from "../operations/task-reports.js";
-import {
-  recordTaskIssue,
-  withdrawTaskIssue,
-} from "../operations/task-issues.js";
 import { taskProgressSQL } from "../operations/task-progress.js";
 import {
   companyNameLockKey,
@@ -667,11 +663,9 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
           'can_reopen',(${employeeResults} AND
             s.status<>'COMPLETED' AND (submission.case_id IS NULL OR submission.issue_id IS NOT NULL)
             AND coalesce(work.reopenable,false)),
-          'withdrawable_issue_ids',CASE WHEN ${employeeResults}
-            THEN incidents.own_ids ELSE '{}'::uuid[] END,
           'accepted',coalesce(work.accepted,false),
           'status',CASE
-            WHEN submission_issue.status IN ('OPEN','IN_SUPPORT') OR incidents.has_open THEN 'ISSUE'
+            WHEN submission_issue.status IN ('OPEN','IN_SUPPORT') THEN 'ISSUE'
             WHEN s.status='COMPLETED'
               OR (submission.case_id IS NOT NULL AND submission.issue_id IS NULL)
               OR work.completed
@@ -687,14 +681,6 @@ crm.get("/cases", permit("cases.read"), async (req, res) => {
                  bool_or(t.assignee_id=$11 AND t.status IN ('WAITING','PROCESSING')) AS reportable
           FROM tasks t WHERE t.service_id=s.id
         ) work
-        CROSS JOIN LATERAL (
-          SELECT count(*)>0 AS has_open,
-                 coalesce(array_agg(issue.id ORDER BY issue.id)
-                   FILTER (WHERE issue.author_id=$11 AND t.assignee_id=$11 AND t.status<>'DECLINED'),
-                   '{}'::uuid[]) AS own_ids
-          FROM tasks t JOIN task_issues issue ON issue.task_id=t.id
-          WHERE t.service_id=s.id AND issue.status IN ('OPEN','IN_SUPPORT')
-        ) incidents
         LEFT JOIN users assignee ON assignee.id=coalesce((work.assignees)[1],s.owner_id)
         LEFT JOIN case_submission_results submission ON s.name='Nộp hồ sơ'
           AND submission.case_id=c.id AND submission.scheduled_for=coalesce(c.submission_due_at,c.due_at)
@@ -1271,23 +1257,7 @@ crm.post(
     const { caseId, serviceId } = z
       .object({ caseId: uuid, serviceId: uuid })
       .parse(req.params);
-    const result = z
-      .discriminatedUnion("outcome", [
-        z.strictObject({ outcome: z.literal("COMPLETED") }),
-        z.strictObject({ outcome: z.literal("REOPEN") }),
-        z.strictObject({
-          outcome: z.literal("WITHDRAW_ISSUE"),
-          issue_ids: z
-            .array(uuid)
-            .min(1)
-            .transform((ids) => [...new Set(ids)]),
-        }),
-        z.strictObject({
-          outcome: z.literal("ISSUE"),
-          reason: z.string().trim().min(1, "Nhập nội dung sự cố").max(4000),
-        }),
-      ])
-      .parse(req.body);
+    const result = z.strictObject({ outcome: z.enum(["COMPLETED", "REOPEN"]) }).parse(req.body);
     await transaction(async (db) => {
       const dossier = await one(
         `SELECT c.*, ${postedWorkVisible(2)} AS posted_work_visible
@@ -1319,56 +1289,18 @@ crm.post(
       if (result.outcome === "COMPLETED" && assigned.length && !active.length)
         return;
       assert(openCaseStatuses.includes(dossier.status), "Hồ sơ đã đóng", 409);
-      if (result.outcome === "WITHDRAW_ISSUE") {
-        const issues = await query<{
-          id: string;
-          status: string;
-          title: string;
-        }>(
-          `SELECT issue.id,issue.status,issue.title FROM task_issues issue
-           JOIN tasks t ON t.id=issue.task_id
-           WHERE issue.id=ANY($1::uuid[]) AND t.service_id=$2
-             AND issue.author_id=$3 AND t.assignee_id=$3 AND t.status<>'DECLINED'
-           ORDER BY issue.id FOR UPDATE OF issue`,
-          [result.issue_ids, serviceId, req.auth.id],
+      assert(service.status !== "COMPLETED", "Dịch vụ đã hoàn thành", 409);
+      if (service.name === "Nộp hồ sơ") {
+        const failedSubmission = await one(
+          `SELECT 1 FROM case_submission_results submission
+           JOIN task_issues issue ON issue.id=submission.issue_id
+           WHERE submission.case_id=$1 AND submission.scheduled_for=$2
+             AND issue.status IN ('OPEN','IN_SUPPORT')`,
+          [caseId, dossier.submission_due_at ?? dossier.due_at],
           db,
         );
-        assert(
-          issues.length === result.issue_ids.length,
-          "Bạn chỉ có thể rút sự cố do mình báo cho đầu việc mình phụ trách",
-          403,
-        );
-        for (const issue of issues) {
-          if (issue.status !== "RESOLVED")
-            await withdrawTaskIssue(db, req, caseId, issue);
-        }
-        return;
+        assert(!failedSubmission, "Hồ sơ chưa nộp được đang chờ hẹn ngày nộp mới", 409);
       }
-      assert(service.status !== "COMPLETED", "Dịch vụ đã hoàn thành", 409);
-      const openIssue = await one(
-        `SELECT issue.author_id,issue.description FROM task_issues issue
-         LEFT JOIN tasks task ON task.id=issue.task_id
-         LEFT JOIN case_submission_results submission ON submission.issue_id=issue.id
-         WHERE issue.status IN ('OPEN','IN_SUPPORT')
-           AND (task.service_id=$1 OR ($2::boolean AND submission.case_id=$3
-             AND submission.scheduled_for=$4))
-         LIMIT 1`,
-        [
-          serviceId,
-          service.name === "Nộp hồ sơ",
-          caseId,
-          dossier.submission_due_at ?? dossier.due_at,
-        ],
-        db,
-      );
-      if (
-        openIssue &&
-        result.outcome === "ISSUE" &&
-        openIssue.author_id === req.auth.id &&
-        openIssue.description === result.reason
-      )
-        return;
-      assert(!openIssue, "Dịch vụ đang có sự cố chờ xử lý", 409);
 
       if (result.outcome === "REOPEN") {
         if (service.name === "Nộp hồ sơ") {
@@ -1443,44 +1375,14 @@ crm.post(
         );
       }
       assert(active.length, "Dịch vụ đã hoàn thành", 409);
-      if (result.outcome === "COMPLETED") {
-        for (const task of active) {
-          await recordTaskReport(db, req, task, {
-            progress: 100,
-            status: "COMPLETED",
-            content: "Đã hoàn thành công việc.",
-            blockers: "",
-          });
-        }
-        return;
+      for (const task of active) {
+        await recordTaskReport(db, req, task, {
+          progress: 100,
+          status: "COMPLETED",
+          content: "Đã hoàn thành công việc.",
+          blockers: "",
+        });
       }
-      const task = active[0];
-      if (task.status === "WAITING") {
-        assert(
-          !(await one(
-            "SELECT id FROM commission_records WHERE task_id=$1 AND status IN ('PENDING','APPROVED','PAID') LIMIT 1",
-            [task.id],
-            db,
-          )),
-          "Đầu việc đã phát sinh hoa hồng được khóa trạng thái",
-          409,
-        );
-        await query(
-          "UPDATE tasks SET status='PROCESSING',updated_at=now() WHERE id=$1",
-          [task.id],
-          db,
-        );
-        await query(
-          "INSERT INTO task_status_history(task_id,old_status,new_status,actor_id) VALUES($1,'WAITING','PROCESSING',$2)",
-          [task.id, req.auth.id],
-          db,
-        );
-      }
-      await recordTaskIssue(db, req, task, {
-        title: `Sự cố: ${service.name}`.slice(0, 160),
-        description: result.reason,
-        support_needed: "",
-      });
     });
     res.json({ ok: true });
   },
@@ -1926,7 +1828,7 @@ crm.patch("/cases/:id", async (req, res) => {
         !result,
         result?.scheduled_for === nextSchedule
           ? "Ngày này đã có kết quả nộp hồ sơ"
-          : "Hãy hẹn ngày nộp mới trong Trục trặc công việc",
+          : "Hãy hẹn ngày nộp mới trong Lịch nộp",
         409,
       );
     }

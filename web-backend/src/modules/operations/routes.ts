@@ -557,7 +557,9 @@ operations.get("/notifications", async (req, res) =>
     await query(
       `SELECT n.*,issue.status AS task_issue_status FROM notifications n
        LEFT JOIN task_issues issue ON issue.id=n.task_issue_id
-       WHERE n.user_id=$1 ORDER BY n.created_at DESC LIMIT 100`,
+       WHERE n.user_id=$1 AND (n.task_issue_id IS NULL OR EXISTS (
+         SELECT 1 FROM case_submission_results submission WHERE submission.issue_id=n.task_issue_id
+       )) ORDER BY n.created_at DESC LIMIT 100`,
       [req.auth.id],
     ),
   ),

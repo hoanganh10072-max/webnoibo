@@ -76,7 +76,7 @@ import {
 } from "./case-intake";
 import { SubmissionCalendarPage } from "./submission-calendar";
 import { TaskActions, WorkReportsPage } from "./task-report";
-import { AcceptTaskIssueButton } from "./task-issues";
+import { AcceptSubmissionReportButton } from "./submission-report";
 const opts = (rows: any[] = [], label = "name") =>
   rows.map((r) => ({ value: r.id, label: r[label] }));
 const statuses = (values: string[]) =>
@@ -107,10 +107,8 @@ type CaseServiceProgress = {
   can_report: boolean;
   can_reopen: boolean;
   can_assign: boolean;
-  withdrawable_issue_ids?: string[];
   accepted: boolean;
 };
-type ServiceUndoOutcome = "REOPEN" | "WITHDRAW_ISSUE";
 const caseServiceStatusLabels: Record<CaseServiceProgress["status"], string> = {
   COMPLETED: "Hoàn thành",
   INCOMPLETE: "Chưa hoàn thành",
@@ -144,53 +142,39 @@ function CaseServiceCard({
   service,
   busy,
   onComplete,
-  onIssue,
   onUndo,
 }: {
   service: CaseServiceProgress;
   busy: boolean;
   onComplete: () => void;
-  onIssue: () => void;
-  onUndo: (outcome: ServiceUndoOutcome) => void;
+  onUndo: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const lastPress = useRef<{ at: number; key: string } | null>(null);
+  const lastPress = useRef<number | null>(null);
   const accepted = service.accepted && service.status !== "COMPLETED";
   const canReport = service.can_report && service.status === "INCOMPLETE";
-  const undoOutcome =
-    service.can_reopen && service.status === "COMPLETED"
-      ? "REOPEN"
-      : service.status === "ISSUE" && service.withdrawable_issue_ids?.length
-        ? "WITHDRAW_ISSUE"
-        : null;
-  const undoLabel =
-    undoOutcome === "REOPEN" ? "Bỏ dấu hoàn thành" : "Rút báo cáo sự cố";
-  const undoKey =
-    undoOutcome === "REOPEN"
-      ? undoOutcome
-      : (service.withdrawable_issue_ids ?? []).join(",");
+  const canUndo = service.can_reopen && service.status === "COMPLETED";
   const indicator = <CaseServiceStatus status={service.status} />;
   const content = (
     <>
       <span>{service.name}</span>
-      {undoOutcome ? (
+      {canUndo ? (
         <button
           type="button"
           className="case-service-undo"
           disabled={busy}
-          aria-label={`${undoLabel} ${service.name}`}
-          title={`Nhấp đúp để ${undoLabel.toLowerCase()}`}
+          aria-label={`Bỏ dấu hoàn thành ${service.name}`}
+          title="Nhấp đúp để bỏ dấu hoàn thành"
           onClick={(event) => {
             const now = performance.now();
             if (
               event.detail === 0 ||
-              (lastPress.current?.key === undoKey &&
-                now - lastPress.current.at <= 500)
+              (lastPress.current !== null && now - lastPress.current <= 500)
             ) {
               lastPress.current = null;
-              onUndo(undoOutcome);
+              onUndo();
             } else {
-              lastPress.current = { at: now, key: undoKey };
+              lastPress.current = now;
             }
           }}
         >
@@ -218,24 +202,12 @@ function CaseServiceCard({
             <button
               type="button"
               className="case-service-outcome"
-              data-outcome="COMPLETED"
               title="Hoàn thành"
               aria-label={`Hoàn thành ${service.name}`}
               disabled={busy}
               onClick={onComplete}
             >
               <Check size={16} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="case-service-outcome"
-              data-outcome="ISSUE"
-              title="Báo sự cố"
-              aria-label={`Báo sự cố ${service.name}`}
-              disabled={busy}
-              onClick={onIssue}
-            >
-              <X size={16} aria-hidden="true" />
             </button>
           </div>
         </>
@@ -425,10 +397,6 @@ export function CasesPage({
       text: string;
       error: string;
     } | null>(null),
-    [reportingIssue, setReportingIssue] = useState<{
-      caseId: string;
-      service: CaseServiceProgress;
-    } | null>(null),
     [assigningService, setAssigningService] = useState<{
       caseId: string;
       service: CaseServiceProgress;
@@ -491,24 +459,17 @@ export function CasesPage({
   const saveServiceOutcome = async (
     caseId: string,
     service: CaseServiceProgress,
-    outcome: "COMPLETED" | ServiceUndoOutcome,
+    outcome: "COMPLETED" | "REOPEN",
   ) => {
     setSavingResult(true);
     setResultFeedback(null);
     try {
-      await send(
-        `/cases/${caseId}/services/${service.id}/result`,
-        outcome === "WITHDRAW_ISSUE"
-          ? { outcome, issue_ids: service.withdrawable_issue_ids }
-          : { outcome },
-      );
+      await send(`/cases/${caseId}/services/${service.id}/result`, { outcome });
       setResultFeedback({
         text:
           outcome === "COMPLETED"
             ? `Đã ghi nhận hoàn thành ${service.name}.`
-            : outcome === "REOPEN"
-              ? `Đã bỏ dấu hoàn thành ${service.name}.`
-              : `Đã rút báo cáo sự cố của bạn về ${service.name}.`,
+            : `Đã bỏ dấu hoàn thành ${service.name}.`,
         error: "",
       });
       list.refresh();
@@ -571,7 +532,7 @@ export function CasesPage({
           title={browseWork ? "Hồ sơ" : "Quản lý hồ sơ"}
           description={
             browseWork
-              ? "Ghi nhận hoàn thành hoặc báo sự cố trên từng dịch vụ."
+              ? "Ghi nhận hoàn thành từng dịch vụ."
               : "Quản lý xuyên suốt từ tiếp nhận đến hoàn tất dịch vụ."
           }
           action={employeeCaseList ? undefined : intakeAction}
@@ -590,14 +551,14 @@ export function CasesPage({
                   value: k?.customers,
                   icon: Users,
                   color: "gold",
-                  caption: "Công ty và khách hàng cá nhân",
+                  caption: "Có hồ sơ chưa chuyển vào lưu trữ",
                 },
                 {
                   label: "Tổng hồ sơ",
                   value: k?.cases,
                   icon: FolderOpen,
                   color: "walnut",
-                  caption: "Toàn bộ hồ sơ trong phạm vi",
+                  caption: "Hồ sơ chưa chuyển vào lưu trữ",
                 },
                 {
                   label: "Đang xử lý",
@@ -870,18 +831,12 @@ export function CasesPage({
                                         "COMPLETED",
                                       )
                                     }
-                                    onUndo={(outcome) =>
+                                    onUndo={() =>
                                       void saveServiceOutcome(
                                         c.id,
                                         item,
-                                        outcome,
+                                        "REOPEN",
                                       )
-                                    }
-                                    onIssue={() =>
-                                      setReportingIssue({
-                                        caseId: c.id,
-                                        service: item,
-                                      })
                                     }
                                   />
                                   {managedCases && item.assignee_name && (
@@ -1186,28 +1141,11 @@ export function CasesPage({
             Hồ sơ và các đầu việc sẽ rời danh sách đang xử lý. Quản trị viên có
             thể khôi phục hồ sơ từ lưu trữ.
           </p>
+          <p>
+            Thông tin khách hàng vẫn có trong danh bạ. Nếu đây là hồ sơ cuối
+            của khách hàng, số Khách hàng trên Tổng quan sẽ giảm.
+          </p>
         </FormModal>
-      )}
-      {reportingIssue && (
-        <FormModal
-          title={`Báo sự cố · ${reportingIssue.service.name}`}
-          fields={[
-            { name: "reason", label: "Nội dung sự cố", type: "textarea" },
-          ]}
-          submitLabel="Gửi Admin cấp 2"
-          onClose={() => setReportingIssue(null)}
-          onSubmit={async ({ reason }) => {
-            await send(
-              `/cases/${reportingIssue.caseId}/services/${reportingIssue.service.id}/result`,
-              { outcome: "ISSUE", reason: reason.trim() },
-            );
-            setResultFeedback({
-              text: "Đã gửi báo cáo sự cố cho Admin cấp 2.",
-              error: "",
-            });
-            list.refresh();
-          }}
-        />
       )}
       {assigningService && (
         <FormModal
@@ -2926,10 +2864,10 @@ function NotificationsPage() {
                 n.task_issue_status === "OPEN" &&
                 user.adminLevel === 2 &&
                 can("task_reports.read") ? (
-                  <AcceptTaskIssueButton id={n.task_issue_id} />
+                  <AcceptSubmissionReportButton id={n.task_issue_id} />
                 ) : n.task_issue_id ? (
-                  <Link href={"/task-issues/" + n.task_issue_id}>
-                    Xem trục trặc
+                  <Link href={"/submission-calendar/reports/" + n.task_issue_id}>
+                    Xem báo cáo chưa nộp
                   </Link>
                 ) : (
                   n.case_id && (

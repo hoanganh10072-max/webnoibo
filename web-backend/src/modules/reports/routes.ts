@@ -3,7 +3,7 @@ import { z } from "zod";
 import { query, one } from "../../infrastructure/database.js";
 import { date, uuid } from "../../core/http.js";
 import { permit, scopeSQL, taskScopeSQL, has } from "../../core/auth.js";
-import { branchCode, customerBranchSQL } from "../../core/branches.js";
+import { branchCode } from "../../core/branches.js";
 import { totals } from "../../core/finance.js";
 import { totalFinancials } from "../finance/service.js";
 export const reports = Router();
@@ -15,19 +15,16 @@ reports.get("/dashboard", permit("cases.read"), async (req, res) => {
   const visible = `$1::uuid IS NOT NULL AND ($2::text IS NULL OR c.branch=$2)`;
   const active = `${visible} AND c.status<>'ARCHIVED'`;
   const kpi = await one(
-    `SELECT count(*)::int AS cases,count(*) FILTER(WHERE status IN ('PREPARING','PROCESSING','WAITING'))::int AS processing,count(*) FILTER(WHERE status IN ('PREPARING','PROCESSING','WAITING') AND due_at BETWEEN CURRENT_DATE AND CURRENT_DATE+3)::int AS upcoming,count(*) FILTER(WHERE status IN ('PREPARING','PROCESSING','WAITING') AND due_at<CURRENT_DATE)::int AS overdue FROM cases c WHERE ${scoped} AND ${active}`,
+    `SELECT count(*)::int AS cases, count(DISTINCT cu.id)::int AS customers,
+       count(*) FILTER (WHERE c.status IN ('PREPARING','PROCESSING','WAITING'))::int AS processing,
+       count(*) FILTER (WHERE c.status IN ('PREPARING','PROCESSING','WAITING')
+         AND c.due_at BETWEEN CURRENT_DATE AND CURRENT_DATE+3)::int AS upcoming,
+       count(*) FILTER (WHERE c.status IN ('PREPARING','PROCESSING','WAITING')
+         AND c.due_at<CURRENT_DATE)::int AS overdue
+     FROM cases c LEFT JOIN customers cu ON cu.id=c.customer_id AND cu.archived_at IS NULL
+     WHERE ${scoped} AND ${active}`,
     params,
   );
-  const customers =
-    req.auth.scope === "ALL"
-      ? await one(
-          `SELECT count(*)::int AS n FROM customers cu WHERE cu.archived_at IS NULL AND ${customerBranchSQL("cu", 1)}`,
-          [branch],
-        )
-      : await one(
-          `SELECT count(DISTINCT customer_id)::int AS n FROM cases c WHERE ${scoped} AND ${active}`,
-          params,
-        );
   const deadlines = await query(
     `SELECT c.id,c.code,c.due_at,c.company_name,cu.name AS customer_name,u.name AS owner_name FROM cases c LEFT JOIN customers cu ON cu.id=c.customer_id JOIN users u ON u.id=c.owner_id WHERE ${scoped} AND ${visible} AND c.status IN ('PREPARING','PROCESSING','WAITING') AND c.due_at<=CURRENT_DATE+3 ORDER BY c.due_at LIMIT 5`,
     params,
@@ -40,7 +37,7 @@ reports.get("/dashboard", permit("cases.read"), async (req, res) => {
     ? (await one("SELECT count(*)::int AS n FROM employees WHERE active"))!.n
     : null;
   res.json({
-    kpi: { ...kpi, customers: customers!.n, employees: employeeCount },
+    kpi: { ...kpi, employees: employeeCount },
     deadlines,
     tasks,
     workReports: await one(

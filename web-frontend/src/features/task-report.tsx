@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/shell";
 import { useData, useDebounce } from "@/hooks/use-data";
 import { api, apiPath, send, day, params } from "@/lib/api";
-import { TaskIssueActions } from "./task-issues";
 import {
   Modal,
   FormModal,
@@ -95,7 +94,6 @@ export function TaskActions({
           Báo cáo ({task.report_count || 0})
         </button>
       )}
-      <TaskIssueActions task={task} />
       {acceptError && <ErrorBox error={acceptError} />}
       {declining && (
         <FormModal
@@ -277,7 +275,7 @@ export function WorkReportsPage() {
     <>
       <PageTitle
         title="Báo cáo công việc"
-        description="Tiếp nhận công việc được chỉ định, xác nhận hoàn thành hoặc báo cáo sự cố."
+        description="Tiếp nhận công việc được chỉ định và xác nhận hoàn thành."
         action={
           can("tasks.read") && (
             <a className="btn secondary" href="#designated-work">
@@ -437,7 +435,7 @@ function SubmissionReports({ caseId }: { caseId: string }) {
       {sentId && (
         <p className="work-report" role="status">
           Đã gửi báo cáo cho Admin cấp 2.{" "}
-          <Link href={`/task-issues/${sentId}`}>Xem báo cáo</Link>
+          <Link href={`/submission-calendar/reports/${sentId}`}>Xem báo cáo</Link>
         </p>
       )}
       {list.error ? (
@@ -466,7 +464,7 @@ function SubmissionReports({ caseId }: { caseId: string }) {
                       className="btn secondary small"
                       onClick={() => setSelected(entry)}
                     >
-                      Báo cáo sự cố
+                      Báo chưa nộp được
                     </button>
                   </td>
                   <td>

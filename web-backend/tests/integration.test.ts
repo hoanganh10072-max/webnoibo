@@ -287,6 +287,10 @@ test("ERP acceptance lifecycle, authorization and finance integrity", async (t) 
       });
       ok(r, 201);
       customerId = r.body.id;
+      const emptyDashboard = await admin.agent.get("/api/dashboard");
+      ok(emptyDashboard);
+      assert.equal(emptyDashboard.body.kpi.cases, 0);
+      assert.equal(emptyDashboard.body.kpi.customers, 0);
       ok(
         await post(admin, "/customers", {
           name: "Trùng",
@@ -837,11 +841,17 @@ test("ERP acceptance lifecycle, authorization and finance integrity", async (t) 
           reason: "Bàn giao xong",
         }),
       );
+      const beforeArchive = await admin.agent.get("/api/dashboard");
+      ok(beforeArchive);
       ok(
         await post(admin, "/customers/" + customerId + "/archive", {
           reason: "Lưu trữ QA",
         }),
       );
+      const afterArchive = await admin.agent.get("/api/dashboard");
+      ok(afterArchive);
+      assert.equal(afterArchive.body.kpi.customers, beforeArchive.body.kpi.customers - 1);
+      assert.equal(afterArchive.body.kpi.cases, beforeArchive.body.kpi.cases);
       assert(await one("SELECT id FROM cases WHERE id=$1", [caseId]));
     },
   );

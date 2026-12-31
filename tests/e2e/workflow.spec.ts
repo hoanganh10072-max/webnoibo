@@ -206,7 +206,6 @@ test("scoped employee cannot navigate to financial data or admin API", async ({
     "Khách hàng",
     "Hồ sơ",
     "Báo cáo công việc",
-    "Việc sự cố",
   ]);
   await expect(
     page.getByRole("link", { name: "Doanh số & báo cáo", exact: true }),
@@ -257,7 +256,7 @@ test("scoped employee cannot navigate to financial data or admin API", async ({
     page.getByRole("heading", { name: "Công việc đang thực hiện" }),
   ).toBeVisible();
   await page.goto("/task-issues");
-  await expect(page.getByRole("heading", { name: "Việc sự cố" })).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/work-reports");
   await expect(
     page.getByRole("heading", { name: "Báo cáo công việc", exact: true }),
@@ -633,7 +632,6 @@ test("employee records service results directly in the dossier table", async ({
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL("**/dashboard");
   const { user } = await (await page.request.get("/api/auth/me")).json();
-  const issueId = "4f2076fc-54f9-4e68-b88b-aff5dfb5e2e9";
   const dossier = {
     id: caseId,
     code: "HS-KIEMTRA",
@@ -696,7 +694,7 @@ test("employee records service results directly in the dossier table", async ({
         can_reopen: false,
         accepted: false,
       },
-    ].map((item) => ({ ...item, withdrawable_issue_ids: [] as string[] })),
+    ],
     status: "PROCESSING",
     stage: "Tiếp nhận",
     owner_name: "Admin cấp 2",
@@ -813,17 +811,6 @@ test("employee records service results directly in the dossier table", async ({
       });
       service.status = wasCompleted ? "INCOMPLETE" : "COMPLETED";
       service.can_reopen = !wasCompleted;
-    } else if (service.status === "ISSUE") {
-      expect(payload).toEqual({
-        outcome: "WITHDRAW_ISSUE",
-        issue_ids: [issueId],
-      });
-      service.status = "INCOMPLETE";
-      service.withdrawable_issue_ids = [];
-    } else {
-      expect(payload).toEqual({ outcome: "ISSUE", reason: "Thiếu bản gốc." });
-      service.status = "ISSUE";
-      service.withdrawable_issue_ids = [issueId];
     }
     return route.fulfill({ json: { ok: true } });
   });
@@ -1056,6 +1043,7 @@ test("employee records service results directly in the dossier table", async ({
   const confirmation = page.getByRole("dialog", {
     name: "Xóa hồ sơ HS-TOI-TAI",
   });
+  await expect(confirmation.getByText("Thông tin khách hàng", { exact: false })).toBeVisible();
   await confirmation.getByRole("button", { name: "Hủy", exact: true }).click();
   await expect(secondRow).toHaveCount(1);
   await archive.click();
@@ -1131,41 +1119,8 @@ test("employee records service results directly in the dossier table", async ({
   await embassy
     .getByRole("button", { name: "Thao tác dịch vụ Xin dấu đại sứ quán" })
     .click();
-  await embassy
-    .getByRole("button", { name: "Báo sự cố Xin dấu đại sứ quán", exact: true })
-    .click();
-  const issueDialog = page.getByRole("dialog", {
-    name: "Báo sự cố · Xin dấu đại sứ quán",
-  });
-  await issueDialog.getByLabel("Nội dung sự cố").fill("Thiếu bản gốc.");
-  await issueDialog.getByRole("button", { name: "Gửi Admin cấp 2" }).click();
-  await expect(
-    embassy.getByRole("img", { name: "Có sự cố", exact: true }),
-  ).toBeVisible();
-  await page.reload();
-  await expect(
-    translationCard.getByRole("img", { name: "Chưa hoàn thành", exact: true }),
-  ).toBeVisible();
-  await expect(
-    embassy.getByRole("img", { name: "Có sự cố", exact: true }),
-  ).toBeVisible();
-  const issueTick = embassy.getByRole("button", {
-    name: "Rút báo cáo sự cố Xin dấu đại sứ quán",
-  });
-  if (test.info().project.name === "mobile") {
-    await issueTick.tap();
-    await expect(issueTick).toBeVisible();
-    await issueTick.tap();
-  } else {
-    await issueTick.dblclick();
-  }
-  await expect(
-    embassy.getByRole("img", { name: "Chưa hoàn thành", exact: true }),
-  ).toBeVisible();
-  await page.reload();
-  await expect(
-    embassy.getByRole("img", { name: "Chưa hoàn thành", exact: true }),
-  ).toBeVisible();
+  await expect(embassy.getByRole("button", { name: /^Báo sự cố/ })).toHaveCount(0);
+  await expect(embassy.getByRole("img", { name: "Chưa hoàn thành" })).toBeVisible();
 
   await page.route("**/api/tasks?**", (route) =>
     new URL(route.request().url()).searchParams.has("case_id")

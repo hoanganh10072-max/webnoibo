@@ -21,7 +21,7 @@ Nhân viên vào **Công việc của tôi**, nhấn **Nhận việc**, rồi **
 
 Trong **Tiếp nhận hồ sơ**, Admin cấp 2 chọn các công việc cần làm và gán một nhân viên cho mỗi công việc. Danh sách lấy từ dịch vụ đang hoạt động. Khi lưu, hệ thống tạo hồ sơ, các dịch vụ và đầu việc chờ nhận trong cùng một giao dịch. Mỗi đầu việc dùng ngày hẹn trả của hồ sơ và người được giao nhận thông báo ngay.
 
-Khi đang thực hiện, nhân viên có thể chọn **Báo trục trặc** và nêu điều cần hỗ trợ. Admin cấp 2 nhận thông báo, xem yêu cầu tại **Trục trặc công việc**, gửi hướng xử lý và cập nhật trạng thái. Nhân viên nhận thông báo phản hồi và mở lịch sử từ đầu việc hoặc từ mục **Trục trặc công việc**. Admin tổng có quyền xem để giám sát.
+Nếu hồ sơ đã qua ngày hẹn mà chưa nộp được, nhân viên có thể báo lý do trong **Báo cáo công việc**. Admin cấp 2 tiếp nhận báo cáo qua **Thông báo** hoặc **Lịch nộp** và hẹn ngày nộp mới. Admin tổng có thể xem báo cáo trong **Lịch nộp**.
 
 API trả `user.adminLevel` (0, 1, 2), danh sách tài khoản trả `admin_level` và `can_manage`. UI sử dụng các trường này để hiển thị thao tác phù hợp. API kiểm tra độc lập, nên sửa request trực tiếp không vượt được quyền.
 

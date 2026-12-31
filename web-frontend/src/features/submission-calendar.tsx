@@ -417,9 +417,9 @@ export function SubmissionCalendarPage() {
                     <div className="submission-actions row-actions">
                       <Link
                         className="btn secondary small"
-                        href={`/task-issues/${entry.submission_issue_id}`}
+                        href={`/submission-calendar/reports/${entry.submission_issue_id}`}
                       >
-                        Xem trục trặc
+                        Xem báo cáo chưa nộp
                       </Link>
                     </div>
                   )}

@@ -61,139 +61,67 @@ test("coordinator adds a company from the company tab", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("employee can report a work issue and Admin cấp 2 can accept it and schedule recovery", async ({
-  page,
-  browser,
-}) => {
+test("removes work incidents and keeps failed submission reports accessible", async ({ page, browser }) => {
   const login = async (target: typeof page, email: string) => {
     await target.goto("/login");
     await target.getByLabel("Tài khoản", { exact: true }).fill(email);
     await target
       .getByLabel("Mật khẩu", { exact: true })
       .fill(access.passwords?.[email] || access.password);
-    await target
-      .getByRole("button", { name: "Đăng nhập", exact: true })
-      .click();
+    await target.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    await target.waitForURL("**/dashboard");
   };
   await login(page, "linh@kun.demo");
-  await page.waitForURL("**/dashboard");
   await page.goto("/work-reports");
-  await expect(
-    page.getByRole("heading", { name: "Công việc đang thực hiện" }),
-  ).toBeVisible();
-  const issueButton = page
-    .getByRole("button", { name: "Báo cáo sự cố", exact: true })
-    .first();
-  await issueButton.click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Tiêu đề sự cố").fill("Yêu cầu hỗ trợ kiểm thử");
-  await dialog.getByLabel("Mô tả sự cố").fill("Tài liệu bị mờ.");
-  await dialog
-    .getByLabel("Bạn cần Admin cấp 2 hỗ trợ gì?")
-    .fill("Xin lại bản rõ hơn.");
-  const issueId = "d2cc2036-bba7-414a-87d3-f71aa57f5514";
-  await page.route("**/api/tasks/*/issues", (route) =>
-    route.fulfill({ status: 201, json: { id: issueId } }),
-  );
-  const issueRequest = page.waitForRequest(
-    (r) => r.url().endsWith("/issues") && r.method() === "POST",
-  );
-  await dialog
-    .getByRole("button", { name: "Gửi báo cáo sự cố", exact: true })
-    .click();
-  expect((await issueRequest).postDataJSON()).toEqual({
-    title: "Yêu cầu hỗ trợ kiểm thử",
-    description: "Tài liệu bị mờ.",
-    support_needed: "Xin lại bản rõ hơn.",
-  });
-  await expect(
-    page.getByText("Đã gửi sự cố cho Admin cấp 2.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Công việc đang thực hiện" })).toBeVisible();
+  await expect(page.locator(".sidebar a[href='/task-issues']")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Báo cáo sự cố", exact: true })).toHaveCount(0);
 
   const coordinator = await browser.newPage({
-    baseURL: "http://localhost:3000",
+    baseURL: new URL(page.url()).origin,
     viewport: page.viewportSize() ?? undefined,
   });
   try {
     await login(coordinator, "admin2@kun.demo");
-    await expect(
-      coordinator.getByRole("heading", { name: "Tổng quan quản lý" }),
-    ).toBeVisible();
+    await expect(coordinator.locator(".sidebar a[href='/task-issues']")).toHaveCount(0);
     await coordinator.goto("/task-issues");
-    await expect(
-      coordinator.getByRole("heading", { name: "Hỗ trợ nhân viên" }),
-    ).toBeVisible();
-    await expect(coordinator.getByLabel("Trạng thái hỗ trợ")).toBeVisible();
-    let accepted = false;
-    let recoveryDate: string | null = null;
-    const issue = () => ({
-      id: issueId,
-      title: "Yêu cầu hỗ trợ kiểm thử",
-      description: "Tài liệu bị mờ.",
-      support_needed: "Xin lại bản rõ hơn.",
-      status: accepted ? "IN_SUPPORT" : "OPEN",
-      task_title: "Dịch thuật",
-      case_code: "HS-001",
-      case_id: null,
-      author_name: "Linh",
-      created_at: "2026-11-25T09:00:00Z",
-      recovery_due_at: recoveryDate,
-      responses: [],
-    });
-    await coordinator.route("**/api/notifications", (route) =>
-      route.fulfill({
-        json: [
-          {
-            id: "1923051d-c12a-4bcc-8fb9-a03f46ed92c8",
-            task_issue_id: issueId,
-            task_issue_status: accepted ? "IN_SUPPORT" : "OPEN",
-            title: "Nhân viên báo trục trặc",
-            message: "Yêu cầu hỗ trợ kiểm thử",
-            created_at: "2026-11-25T09:00:00Z",
-          },
-        ],
-      }),
-    );
-    await coordinator.route("**/api/task-issues/" + issueId, (route) =>
-      route.fulfill({ json: issue() }),
-    );
-    await coordinator.route(`**/api/task-issues/${issueId}/accept`, (route) => {
-      accepted = true;
-      return route.fulfill({ json: { id: issueId, status: "IN_SUPPORT" } });
+    await expect(coordinator).toHaveURL(/\/dashboard$/);
+
+    const id = "d2cc2036-bba7-414a-87d3-f71aa57f5514";
+    const title = "Chưa nộp được hồ sơ HS-001";
+    const api = "**/api/task-issues/" + id;
+    let status = "OPEN";
+    await coordinator.route("**/api/notifications", (route) => route.fulfill({
+      json: [{
+        id: "1923051d-c12a-4bcc-8fb9-a03f46ed92c8",
+        task_issue_id: id,
+        task_issue_status: status,
+        title,
+        message: "Thiếu giấy tờ.",
+        created_at: "2026-11-25T09:00:00Z",
+      }],
+    }));
+    await coordinator.route(api, (route) => route.fulfill({
+      json: {
+        id, title, status,
+        description: "Thiếu giấy tờ.",
+        case_code: "HS-001",
+        author_name: "Linh",
+        created_at: "2026-11-25T09:00:00Z",
+        submission_due_at: "2026-11-25",
+        responses: [],
+      },
+    }));
+    await coordinator.route(api + "/accept", (route) => {
+      status = "IN_SUPPORT";
+      return route.fulfill({ json: { id, status } });
     });
     await coordinator.goto("/notifications");
-    await coordinator.getByRole("button", { name: "Tiếp nhận sự cố" }).click();
-    await expect(coordinator).toHaveURL(`/task-issues/${issueId}`);
-    await coordinator
-      .getByRole("button", { name: "Hẹn ngày khắc phục" })
-      .click();
-    const responseForm = coordinator.getByRole("dialog");
-    const selectedDate = await responseForm
-      .getByLabel("Ngày khắc phục")
-      .inputValue();
-    await responseForm.getByLabel("Hướng xử lý").fill("Xin lại bản rõ hơn.");
-    await coordinator.route("**/api/task-issues/*/responses", (route) => {
-      recoveryDate = route.request().postDataJSON().recovery_due_at;
-      return route.fulfill({ status: 201, json: { ok: true } });
-    });
-    const resolution = coordinator.waitForRequest(
-      (r) => r.url().endsWith("/responses") && r.method() === "POST",
-    );
-    await responseForm
-      .getByRole("button", { name: "Gửi lịch hẹn cho nhân viên", exact: true })
-      .click();
-    expect((await resolution).postDataJSON()).toEqual({
-      message: "Xin lại bản rõ hơn.",
-      status: "IN_SUPPORT",
-      recovery_due_at: selectedDate,
-    });
-    await page.route("**/api/task-issues/" + issueId, (route) =>
-      route.fulfill({ json: issue() }),
-    );
-    await page.goto("/task-issues/" + issueId);
-    await expect(
-      page.getByText("Ngày hẹn khắc phục", { exact: true }),
-    ).toBeVisible();
+    await coordinator.getByRole("button", { name: "Tiếp nhận báo cáo" }).click();
+    await expect(coordinator).toHaveURL("/submission-calendar/reports/" + id);
+    await expect(coordinator.getByRole("heading", { name: title })).toBeVisible();
+    await coordinator.getByRole("button", { name: "Hẹn ngày nộp mới" }).click();
+    await expect(coordinator.getByRole("dialog").getByLabel("Ngày nộp mới")).toBeVisible();
   } finally {
     await coordinator.close();
   }

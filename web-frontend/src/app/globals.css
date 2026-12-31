@@ -38,11 +38,6 @@
   --text-body: 0.875rem;
   color-scheme: light;
 }
-.issue-form-context {
-  margin-top: 1rem;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
 .intake-assignments {
   margin: 1.5rem 0 0;
   min-width: 0;
@@ -1159,10 +1154,6 @@ button.case-service-card {
   border-radius: 8px;
   color: #177245;
   background: #f0fbf3;
-}
-.case-service-outcome[data-outcome="ISSUE"] {
-  color: #b42318;
-  background: #fff3f0;
 }
 .case-result-feedback {
   margin: 0;

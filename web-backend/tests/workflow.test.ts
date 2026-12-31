@@ -384,144 +384,19 @@ test("root supervises, coordinator receives and assigns, employees accept and re
   );
   await t.test(
     "employee accepts, submits immutable progress report with private result file",
-    async (taskTest) => {
+    async () => {
       ok(
         await write(employee, "patch", "/tasks/" + taskId, {
           status: "PROCESSING",
           notes: "Đã nhận việc",
         }),
       );
-      await taskTest.test(
-        "employee sends a private issue and coordinator accepts, schedules and resolves it without changing task progress",
-        async () => {
-          const issueInput = {
-            title: "Thiếu giấy tờ gốc",
-            description: "Bản chụp bị mờ ở trang cuối.",
-            support_needed: "Xin khách gửi lại bản rõ hơn.",
-          };
-          ok(
-            await write(
-              employee,
-              "post",
-              "/tasks/" + otherTaskId + "/issues",
-              issueInput,
-            ),
-            404,
-          );
-          const submitted = await write(
-            employee,
-            "post",
-            "/tasks/" + taskId + "/issues",
-            issueInput,
-          );
-          ok(submitted, 201);
-          const issueId = submitted.body.id;
-          assert.equal(submitted.body.status, "OPEN");
-          const detailUrl = "/api/task-issues/" + issueId;
-          const replyUrl = "/task-issues/" + issueId + "/responses";
-          const acceptUrl = "/task-issues/" + issueId + "/accept";
-          ok(await coworker.agent.get(detailUrl), 404);
-          assert.equal(
-            (await coworker.agent.get("/api/task-issues?task_id=" + taskId))
-              .body.total,
-            0,
-          );
-          assert.equal(
-            (await coordinator.agent.get("/api/task-issues?status=OPEN")).body
-              .total,
-            1,
-          );
-          ok(await root.agent.get(detailUrl));
-          const reply = {
-            message: "Đã nhờ khách gửi lại bản chụp.",
-            status: "IN_SUPPORT",
-          };
-          ok(await write(root, "post", replyUrl, reply), 403);
-          ok(await write(employee, "post", replyUrl, reply), 403);
-          assert(
-            (await coordinator.agent.get("/api/notifications")).body.some(
-              (n: any) =>
-                n.task_issue_id === issueId &&
-                n.title === "Nhân viên báo trục trặc" &&
-                n.task_issue_status === "OPEN",
-            ),
-          );
-          const dates = (await one(
-            "SELECT CURRENT_DATE+2 AS next, CURRENT_DATE-1 AS past",
-          ))!;
-          const appointment = {
-            status: "IN_SUPPORT",
-            recovery_due_at: dates.next,
-            message: "Chờ khách gửi lại bản rõ.",
-          };
-          ok(await write(coordinator, "post", replyUrl, appointment), 409);
-          ok(await write(root, "post", acceptUrl, {}), 403);
-          ok(await write(employee, "post", acceptUrl, {}), 403);
-          ok(await write(coordinator, "post", acceptUrl, {}));
-          ok(await write(coordinator, "post", acceptUrl, {}));
-          ok(
-            await write(coordinator, "post", replyUrl, {
-              ...appointment,
-              recovery_due_at: dates.past,
-            }),
-            400,
-          );
-          const scheduled = await write(
-            coordinator,
-            "post",
-            replyUrl,
-            appointment,
-          );
-          ok(scheduled, 201);
-          const retry = await write(coordinator, "post", replyUrl, appointment);
-          ok(retry, 201);
-          assert.equal(retry.body.id, scheduled.body.id);
-          ok(await write(coordinator, "post", replyUrl, reply), 201);
-          const active = await employee.agent.get(detailUrl);
-          ok(active);
-          assert.equal(active.body.status, "IN_SUPPORT");
-          assert.equal(active.body.recovery_due_at, dates.next);
-          assert.equal(active.body.responses[0].recovery_due_at, dates.next);
-          assert.equal(active.body.responses[0].message, appointment.message);
-          assert.equal(active.body.responses[1].message, reply.message);
-          ok(
-            await write(coordinator, "post", replyUrl, {
-              message: "Đã có bản chụp rõ, tiếp tục xử lý.",
-              status: "RESOLVED",
-            }),
-            201,
-          );
-          ok(await write(coordinator, "post", replyUrl, reply), 409);
-          const resolved = (await employee.agent.get(detailUrl)).body;
-          assert.equal(resolved.status, "RESOLVED");
-          assert.equal(resolved.responses.length, 3);
-          const employeeNotifications =
-            await employee.agent.get("/api/notifications");
-          ok(employeeNotifications);
-          const recoveryNotifications = employeeNotifications.body.filter(
-            (n: any) =>
-              n.task_issue_id === issueId &&
-              n.title === "Admin cấp 2 đã hẹn ngày khắc phục",
-          );
-          assert.equal(recoveryNotifications.length, 1);
-          assert(
-            recoveryNotifications[0].message.includes(
-              dates.next.split("-").reverse().join("/"),
-            ),
-          );
-          assert(
-            employeeNotifications.body.some(
-              (n: any) =>
-                n.task_issue_id === issueId &&
-                n.title === "Admin cấp 2 đã phản hồi",
-            ),
-          );
-          const task = (await employee.agent.get("/api/tasks")).body.items.find(
-            (task: any) => task.id === taskId,
-          );
-          assert.equal(task.status, "PROCESSING");
-          assert.equal(task.report_count, 0);
-        },
+      ok(
+        await write(employee, "post", `/tasks/${taskId}/issues`, {
+          title: "Thiếu giấy tờ",
+          description: "Đang chờ bổ sung.",
+        }),
+        404,
       );
       ok(
         await write(employee, "patch", "/tasks/" + taskId, {
@@ -1668,16 +1543,13 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       firstReports.forEach((response) => ok(response));
       const issueId = firstReports[0].body.issue_id;
       assert.equal(firstReports[1].body.issue_id, issueId);
-      const issues = await coordinator.agent
-        .get("/api/task-issues")
-        .query({ branch: "HN", q: failed.body.code });
-      ok(issues);
-      assert.equal(issues.body.total, 1);
-      assert.equal(issues.body.items[0].id, issueId);
-      assert.equal(issues.body.items[0].submission_due_at, dates.past);
-      assert.equal(issues.body.items[0].task_id, null);
-      assert.equal(issues.body.items[0].author_id, employeeId);
-      assert.equal(issues.body.items[0].description, "Thiếu giấy tờ");
+      const submissionReport = await coordinator.agent.get(`/api/task-issues/${issueId}`);
+      ok(submissionReport);
+      assert.equal(submissionReport.body.id, issueId);
+      assert.equal(submissionReport.body.submission_due_at, dates.past);
+      assert.equal(submissionReport.body.task_id, null);
+      assert.equal(submissionReport.body.author_id, employeeId);
+      assert.equal(submissionReport.body.description, "Thiếu giấy tờ");
       assert.equal((await reportable(employee, failed.body.id)).body.total, 0);
       const notifications = await coordinator.agent.get("/api/notifications");
       ok(notifications);
@@ -2368,13 +2240,6 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       );
       ok(originalReport, 201);
       ok(
-        await write(employee, "post", `/tasks/${active.task_id}/issues`, {
-          title: "Thiếu giấy tờ",
-          description: "Đang chờ bổ sung giấy tờ.",
-        }),
-        201,
-      );
-      ok(
         await write(employee, "patch", path, {
           ...values,
           service_changes: [change(active, coworkerId)],
@@ -2445,7 +2310,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
           ],
           [
             catalogs[1].name,
-            { status: "ISSUE", selectable: false, accepted: true },
+            { status: "INCOMPLETE", selectable: false, accepted: true },
           ],
           [
             catalogs[3].name,
@@ -2465,6 +2330,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       );
       const created = await receiveCase(root, {
         type_name: "Kiểm thử lưu trữ hồ sơ",
+        customer: { name: "Khách kiểm thử còn một hồ sơ" },
         owner_id: adminId,
         received_at: "2026-11-24",
         due_at: "2026-12-02",
@@ -2498,8 +2364,22 @@ test("root supervises, coordinator receives and assigns, employees accept and re
         });
       assert.equal((await adminList()).body.total, 1);
       assert.equal((await browse()).body.items[0].can_archive, true);
+      const beforeArchive = await coordinator.agent.get("/api/dashboard");
+      ok(beforeArchive);
       ok(await write(coworker, "post", path + "/archive", {}));
       ok(await write(coworker, "post", path + "/archive", {}));
+      const afterArchive = await coordinator.agent.get("/api/dashboard");
+      ok(afterArchive);
+      assert.equal(afterArchive.body.kpi.cases, beforeArchive.body.kpi.cases - 1);
+      assert.equal(
+        afterArchive.body.kpi.customers,
+        beforeArchive.body.kpi.customers - 1,
+      );
+      const directoryEntry = await coordinator.agent.get(
+        `/api/customers/${created.body.customer_id}`,
+      );
+      ok(directoryEntry);
+      assert.equal(directoryEntry.body.archived_at, null);
       assert.equal((await browse()).body.total, 0);
       assert.equal((await taskList()).body.total, 0);
       const active = await adminList();
@@ -2614,14 +2494,26 @@ test("root supervises, coordinator receives and assigns, employees accept and re
       ok(
         await write(employee, "post", issuePath, {
           outcome: "ISSUE",
-          reason: " ",
+          reason: "Thiếu bản gốc.",
         }),
         400,
       );
-      const incident = { outcome: "ISSUE", reason: "Thiếu bản gốc." };
-      ok(await write(employee, "post", issuePath, incident));
-      ok(await write(employee, "post", issuePath, incident));
-      ok(await write(employee, "post", issuePath, completion), 409);
+      const legacyIssue = (await one(
+        `INSERT INTO task_issues(task_id,author_id,title,description)
+         SELECT id,$1,'Sự cố cũ','Thiếu bản gốc' FROM tasks
+         WHERE service_id=$2 AND assignee_id=$1 RETURNING id`,
+        [employeeId, services.find((item) => item.catalog_id === catalogs[1].id)!.id],
+      ))!;
+      await query(
+        `INSERT INTO notifications(user_id,title,message,case_id,task_issue_id)
+         VALUES($1,'Nhân viên báo trục trặc','Sự cố cũ',$2,$3)`,
+        [employeeId, dossier.id, legacyIssue.id],
+      );
+      ok(await coordinator.agent.get(`/api/task-issues/${legacyIssue.id}`), 404);
+      ok(await write(coordinator, "post", `/task-issues/${legacyIssue.id}/accept`, {}), 404);
+      const notices = await employee.agent.get("/api/notifications");
+      ok(notices);
+      assert(!notices.body.some((notice: any) => notice.task_issue_id === legacyIssue.id));
       const listed = await employee.agent.get("/api/cases").query({
         view: "service-results",
         q: dossier.code,
@@ -2634,7 +2526,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
         listed.body.items[0].service_progress
           .map((item: any) => item.status)
           .sort(),
-        ["COMPLETED", "ISSUE"],
+        ["COMPLETED", "INCOMPLETE"],
       );
       const reports = await employee.agent
         .get("/api/task-reports")
@@ -2652,12 +2544,6 @@ test("root supervises, coordinator receives and assigns, employees accept and re
           (item: any) => item.payment_code === paymentCode,
         ),
       );
-      const issues = await coordinator.agent
-        .get("/api/task-issues")
-        .query({ q: dossier.code });
-      ok(issues);
-      assert.equal(issues.body.total, 1);
-      assert.equal(issues.body.items[0].description, incident.reason);
       const reopen = { outcome: "REOPEN" };
       assert(
         listed.body.items[0].service_progress.find(
@@ -2676,7 +2562,7 @@ test("root supervises, coordinator receives and assigns, employees accept and re
         reopened.body.items[0].service_progress
           .map((item: any) => item.status)
           .sort(),
-        ["INCOMPLETE", "ISSUE"],
+        ["INCOMPLETE", "INCOMPLETE"],
       );
       const reopenedReports = await employee.agent
         .get("/api/task-reports")
@@ -2692,53 +2578,19 @@ test("root supervises, coordinator receives and assigns, employees accept and re
           ["COMPLETED", 100],
         ],
       );
-      const issueId = issues.body.items[0].id;
-      const withdrawal = { outcome: "WITHDRAW_ISSUE", issue_ids: [issueId] };
-      const withIssue = reopened.body.items[0].service_progress.find(
-        (item: any) => item.status === "ISSUE",
-      );
-      assert.deepEqual(withIssue.withdrawable_issue_ids, [issueId]);
-      ok(await write(coworker, "post", issuePath, withdrawal), 403);
-      ok(
-        await write(coordinator, "post", `/task-issues/${issueId}/accept`, {}),
-      );
-      ok(await write(employee, "post", issuePath, withdrawal));
-      ok(await write(employee, "post", issuePath, withdrawal));
-      const withdrawn = await coordinator.agent.get(
-        `/api/task-issues/${issueId}`,
-      );
-      ok(withdrawn);
-      assert.equal(withdrawn.body.status, "RESOLVED");
-      assert.equal(withdrawn.body.description, incident.reason);
-      assert.equal(withdrawn.body.responses.length, 1);
-      assert.equal(
-        withdrawn.body.responses[0].message,
-        "Nhân viên đã rút báo cáo sự cố.",
-      );
-      const cleared = await employee.agent.get("/api/cases").query({
+      ok(await write(employee, "post", issuePath, completion));
+      const afterCompletion = await employee.agent.get("/api/cases").query({
         view: "service-results",
         q: dossier.code,
       });
-      ok(cleared);
-      assert(
-        cleared.body.items[0].service_progress.every(
-          (item: any) =>
-            item.status === "INCOMPLETE" && !item.withdrawable_issue_ids.length,
-        ),
+      ok(afterCompletion);
+      assert.equal(
+        afterCompletion.body.items[0].service_progress.find(
+          (item: any) => item.id === services.find((service) => service.catalog_id === catalogs[1].id)!.id,
+        ).status,
+        "COMPLETED",
       );
-      ok(
-        await write(employee, "post", issuePath, {
-          ...incident,
-          reason: "Sự cố mới.",
-        }),
-      );
-      ok(await write(employee, "post", issuePath, withdrawal));
-      const openIssues = await coordinator.agent
-        .get("/api/task-issues")
-        .query({ q: dossier.code, status: "OPEN" });
-      ok(openIssues);
-      assert.equal(openIssues.body.total, 1);
-      assert.equal(openIssues.body.items[0].description, "Sự cố mới.");
+      assert.equal((await one("SELECT status FROM task_issues WHERE id=$1", [legacyIssue.id]))!.status, "OPEN");
     },
   );
   await t.test(
